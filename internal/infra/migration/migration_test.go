@@ -1,4 +1,4 @@
-package migration
+package migration_test
 
 import (
 	"path/filepath"
@@ -7,9 +7,10 @@ import (
 	"gin-layout/config"
 	"gin-layout/internal/bootstrap"
 	"gin-layout/internal/infra"
+	"gin-layout/internal/infra/migration"
 )
 
-func TestRunCreatesApplicationTables(t *testing.T) {
+func TestRunAppliesVersionedSteps(t *testing.T) {
 	db, err := infra.NewDatabase(&config.DatabaseConfig{
 		Driver: "sqlite",
 		DSN:    filepath.Join(t.TempDir(), "migration.db"),
@@ -23,7 +24,8 @@ func TestRunCreatesApplicationTables(t *testing.T) {
 		}
 	})
 
-	if err := Run(db, bootstrap.Models()...); err != nil {
+	steps := bootstrap.Migrations()
+	if err := migration.Run(db, steps...); err != nil {
 		t.Fatalf("run migration: %v", err)
 	}
 
@@ -33,9 +35,22 @@ func TestRunCreatesApplicationTables(t *testing.T) {
 		"roles",
 		"role_menus",
 		"menus",
+		"schema_migrations",
 	} {
 		if !db.DB.Migrator().HasTable(table) {
 			t.Errorf("table %q was not created", table)
 		}
+	}
+
+	// 第二次执行必须幂等，不重复记录版本。
+	if err := migration.Run(db, steps...); err != nil {
+		t.Fatalf("rerun migration: %v", err)
+	}
+	var count int64
+	if err := db.DB.Model(&migration.Applied{}).Count(&count).Error; err != nil {
+		t.Fatalf("count applied: %v", err)
+	}
+	if count != int64(len(steps)) {
+		t.Fatalf("applied = %d, want %d", count, len(steps))
 	}
 }

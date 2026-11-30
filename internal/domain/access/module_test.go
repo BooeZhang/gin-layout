@@ -1,4 +1,4 @@
-package router
+package access
 
 import (
 	"flag"
@@ -10,27 +10,26 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"gin-layout/internal/domain/access"
 	"gin-layout/internal/domain/health"
+	"gin-layout/internal/http/server"
 )
 
 var updateGolden = flag.Bool("update", false, "update route golden file")
 
 const routesGoldenPath = "testdata/routes.golden"
 
-// TestRoutesGolden 固定对外路由表，防止重构过程中路径/方法发生非预期变化。
+// TestRoutesGolden 固定 access 模块的对外路由表。
 func TestRoutesGolden(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-
-	r := NewAdminRouter(AdminRouterConfig{
-		Health: health.NewHandler(nil),
-		User:   access.NewUserHandler(nil),
-		Role:   access.NewRoleHandler(nil),
-		Menu:   access.NewMenuHandler(nil),
-	})
-
 	engine := gin.New()
-	Mount(engine, r)
+	root := server.NewGroup(engine)
+
+	NewModule(ModuleConfig{
+		User: NewUserHandler(nil),
+		Role: NewRoleHandler(nil),
+		Menu: NewMenuHandler(nil),
+	}).Mount(root)
+	health.NewModule(health.NewHandler(nil)).Mount(root)
 
 	var lines []string
 	for _, route := range engine.Routes() {
@@ -40,6 +39,9 @@ func TestRoutesGolden(t *testing.T) {
 	got := strings.Join(lines, "\n") + "\n"
 
 	if *updateGolden {
+		if err := os.MkdirAll("testdata", 0o755); err != nil {
+			t.Fatalf("create testdata: %v", err)
+		}
 		if err := os.WriteFile(routesGoldenPath, []byte(got), 0o644); err != nil {
 			t.Fatalf("write golden: %v", err)
 		}

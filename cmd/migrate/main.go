@@ -36,7 +36,7 @@ func main() {
 		}
 	}()
 
-	if err := migration.Run(db, bootstrap.Models()...); err != nil {
+	if err := migration.Run(db, bootstrap.Migrations()...); err != nil {
 		log.Error().Err(err).Msg("database migration failed")
 		os.Exit(1)
 	}

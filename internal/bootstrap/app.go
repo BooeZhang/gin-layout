@@ -115,8 +115,7 @@ func NewApp(cfg *config.Config) (*App, error) {
 		return nil, err
 	}
 
-	adminRouter := newAdminRouter(services, policies)
-	modules := registry(adminRouter)
+	modules := registry(newModules(services, policies)...)
 
 	httpServer := server.NewServer(server.Config{
 		Host: cfg.Server.Host,
@@ -200,15 +199,17 @@ func newServices(deps serviceDeps, infra_ appInfra, repos appRepositories, txRun
 	}
 }
 
-func newAdminRouter(services appServices, policies policy.Manager) *router.AdminRouter {
-	return router.NewAdminRouter(router.AdminRouterConfig{
-		Health: health.NewHandler(services.health),
-		User:   access.NewUserHandler(services.users),
-		Role:   access.NewRoleHandler(services.roles),
-		Menu:   access.NewMenuHandler(services.menus),
-		Tokens: services.tokenManager,
-		Policy: policies,
-	})
+func newModules(services appServices, policies policy.Manager) []Module {
+	return []Module{
+		access.NewModule(access.ModuleConfig{
+			User:   access.NewUserHandler(services.users),
+			Role:   access.NewRoleHandler(services.roles),
+			Menu:   access.NewMenuHandler(services.menus),
+			Tokens: services.tokenManager,
+			Policy: policies,
+		}),
+		health.NewModule(health.NewHandler(services.health)),
+	}
 }
 
 func (app *App) Cleanup() {
