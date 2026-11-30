@@ -221,6 +221,10 @@ func (s *RoleService) GetAll(ctx context.Context) ([]RoleItem, error) {
 	return items, nil
 }
 
+func (s *RoleService) FindByIDs(ctx context.Context, ids []int64) ([]Role, error) {
+	return s.repo.FindByIDs(ctx, ids)
+}
+
 func (s *RoleService) ListEnabledRoleIDsForUser(ctx context.Context, userID int64) ([]int64, error) {
 	enabled := true
 	roles, err := s.repo.FindByUserIDs(ctx, []int64{userID}, &enabled)
@@ -283,13 +287,12 @@ func (s *RoleService) UserRemove(ctx context.Context, in UserRemoveReq) (res Use
 	if err != nil {
 		return res, fmt.Errorf("FindUsers for RoleRemove (roleID=%d, userIDs=%v): %w", in.RoleID, in.UserIDs, err)
 	}
+	codesByUser, err := s.repo.FindRoleCodesByUserIDs(ctx, in.UserIDs)
+	if err != nil {
+		return res, err
+	}
 	for _, user := range users {
-		roles, err := s.repo.FindByUserIDs(ctx, []int64{user.ID}, nil)
-		if err != nil {
-			return res, err
-		}
-		roleCodes := lo.Map(roles, func(item Role, _ int) string { return item.Code })
-		roleCodes = lo.Filter(roleCodes, func(code string, _ int) bool { return code != role.Code })
+		roleCodes := lo.Filter(codesByUser[user.ID], func(code string, _ int) bool { return code != role.Code })
 		if err := s.policies.SyncSysUserRoles(ctx, user.Account, roleCodes); err != nil {
 			return res, fmt.Errorf("SyncUserRoles (account=%s, role=%s): %w", user.Account, role.Code, err)
 		}

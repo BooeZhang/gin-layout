@@ -21,6 +21,7 @@ type UserStore interface {
 
 type RoleFinder interface {
 	ListEnabledRoleIDsForUser(ctx context.Context, userID int64) ([]int64, error)
+	FindByIDs(ctx context.Context, ids []int64) ([]Role, error)
 }
 
 type MenuFinder interface {

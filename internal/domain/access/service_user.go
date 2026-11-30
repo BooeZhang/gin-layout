@@ -141,8 +141,13 @@ func (s *UserService) List(ctx context.Context, in ListUserReq) (res page.Result
 		return res, err
 	}
 
+	roles, err := s.roleBriefs(ctx, result)
+	if err != nil {
+		return res, err
+	}
+
 	items := lo.Map(result, func(item SysUser, _ int) UserItem {
-		return s.toUserItem(item)
+		return s.toUserItem(item, roles)
 	})
 
 	return page.NewResult(items, total, q.Request.Page, q.Request.PageSize), nil
@@ -209,7 +214,11 @@ func (s *UserService) GetDetails(ctx context.Context) (res UserItem, err error) 
 	if !found {
 		return res, ErrUserNotFound
 	}
-	return s.toUserItem(*user), nil
+	roles, err := s.roleBriefs(ctx, []SysUser{*user})
+	if err != nil {
+		return res, err
+	}
+	return s.toUserItem(*user, roles), nil
 }
 
 func (s *UserService) Update(ctx context.Context, in UpdateUserReq) (res UpdateUserRes, err error) {
@@ -318,7 +327,34 @@ func (s *UserService) GetCurrentUserMenus(ctx context.Context) ([]MenuItem, erro
 	return s.menus.ToMenuTree(rows), nil
 }
 
-func (s *UserService) toUserItem(u SysUser) UserItem {
+func (s *UserService) roleBriefs(ctx context.Context, users []SysUser) (map[int64]RoleBrief, error) {
+	ids := make([]int64, 0)
+	seen := make(map[int64]struct{})
+	for _, u := range users {
+		for _, id := range u.RoleIDs {
+			if _, ok := seen[id]; ok {
+				continue
+			}
+			seen[id] = struct{}{}
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return map[int64]RoleBrief{}, nil
+	}
+
+	roles, err := s.roles.FindByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[int64]RoleBrief, len(roles))
+	for _, r := range roles {
+		out[r.ID] = RoleBrief{ID: r.ID, Name: r.Name, Code: r.Code}
+	}
+	return out, nil
+}
+
+func (s *UserService) toUserItem(u SysUser, roles map[int64]RoleBrief) UserItem {
 	return UserItem{
 		ID:          u.ID,
 		Account:     u.Account,
@@ -331,6 +367,9 @@ func (s *UserService) toUserItem(u SysUser) UserItem {
 		CreatedAt:   u.CreatedAt,
 		UpdatedAt:   u.UpdatedAt,
 		Roles: lo.Map(u.RoleIDs, func(roleID int64, _ int) RoleBrief {
+			if role, ok := roles[roleID]; ok {
+				return role
+			}
 			return RoleBrief{ID: roleID}
 		}),
 	}

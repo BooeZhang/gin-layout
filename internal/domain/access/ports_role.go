@@ -15,6 +15,7 @@ type RoleStore interface {
 	FindByCode(ctx context.Context, code string) (*Role, bool, error)
 	FindCodesByIDs(ctx context.Context, roleIDs []int64) ([]string, error)
 	FindByUserIDs(ctx context.Context, userIDs []int64, enabled *bool) ([]Role, error)
+	FindRoleCodesByUserIDs(ctx context.Context, userIDs []int64) (map[int64][]string, error)
 	FindByIDWithPerm(ctx context.Context, roleID int64) (*Role, bool, error)
 	ListAll(ctx context.Context) ([]Role, error)
 	RoleAddUser(ctx context.Context, data []SysUserRole) error

@@ -148,6 +148,31 @@ func (r *RoleRepository) FindByUserIDs(ctx context.Context, userIDs []int64, ena
 	return models, nil
 }
 
+type userRoleCode struct {
+	UserID int64
+	Code   string
+}
+
+func (r *RoleRepository) FindRoleCodesByUserIDs(ctx context.Context, userIDs []int64) (map[int64][]string, error) {
+	out := make(map[int64][]string, len(userIDs))
+	if len(userIDs) == 0 {
+		return out, nil
+	}
+
+	var rows []userRoleCode
+	if err := r.conn(ctx).Table("sys_user_roles").
+		Select("sys_user_roles.user_id, roles.code").
+		Joins("JOIN roles ON roles.id = sys_user_roles.role_id").
+		Where("sys_user_roles.user_id IN ?", userIDs).
+		Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		out[row.UserID] = append(out[row.UserID], row.Code)
+	}
+	return out, nil
+}
+
 func (r *RoleRepository) FindByIDWithPerm(ctx context.Context, roleID int64) (*Role, bool, error) {
 	m, found, err := r.FindByID(ctx, roleID)
 	if err != nil || !found {

@@ -15,7 +15,7 @@ const (
 
 // 认证失败，供中间件和认证流程共用。后两位区分客户端动作：
 // 40105 过期 → 静默刷新；40103 无效 / 40106 已吊销 → 登出；
-// 40107（见 sysuser 包）密码错误 → 停在登录页。
+// 40107（见 access 包）密码错误 → 停在登录页。
 var (
 	ErrInvalidAccessToken  = apperror.New(40101, "访问令牌无效或缺失")
 	ErrUnauthenticated     = apperror.New(40102, "未登录或登录已过期")

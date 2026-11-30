@@ -44,7 +44,7 @@
 
 | 分类           | 技术                               | 版本  | 用途           |
 | -------------- | ---------------------------------- | ----- | -------------- |
-| **Web 框架**   | Gin                                | v1.10 | HTTP 服务器    |
+| **Web 框架**   | Gin                                | v1.12 | HTTP 服务器    |
 | **ORM**        | GORM                               | v1.31 | 数据库操作     |
 | **数据库驱动** | MySQL/PostgreSQL/SQLite/SQL Server | -     | 多数据库支持   |
 | **权限控制**   | Casbin                             | v3    | RBAC 权限模型  |
@@ -56,7 +56,7 @@
 | **工具库**     | samber/lo                          | -     | 函数式工具集   |
 | **类型转换**   | spf13/cast                         | v1.10 | 类型安全转换   |
 
-**Go 版本**：1.26.3 或更高
+**Go 版本**：1.26.10 或更高
 
 ## 📂 项目结构
 
@@ -150,7 +150,7 @@ gin-layout/
 
 ### 环境要求
 
-- Go 1.26.3 或更高
+- Go 1.26.10 或更高
 - MySQL 5.7+ 或 PostgreSQL 12+ 或 SQLite 3 或 SQL Server 2017+
 - Redis 6.0+（必需：令牌黑名单与 RBAC 多副本刷新）
 - Node.js 18+ 和 pnpm（开发前端时）
@@ -353,7 +353,9 @@ refreshExpired = 43200     # Refresh Token 有效期（秒）
 [log]
 level = "debug"            # debug, info, warn, error
 format = "console"         # console 或 json
-outputPath = "logs"        # 日志输出目录
+
+[log.output]
+stdout = true              # 也可配置 stderr / file
 ```
 
 ### CORS 配置
@@ -408,7 +410,7 @@ Database (GORM)
 4. Logger - 记录日志
 5. CORS - 跨域处理
 6. Auth - JWT 认证（受保护路由组）
-7. RBAC - 权限检查（受保护路由组）
+7. Require - 路由级权限码校验（`Require(code)`）
 
 ### 目录归属判断（shared vs infra）
 
