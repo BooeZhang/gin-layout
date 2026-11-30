@@ -8,7 +8,7 @@
 - `infra` 是技术实现，禁止 import `domain` / `http`。
 - `http` 只放通用传输，除 `http/router` 组装层外禁止 import `domain`。
 - `domain/<module>` 是垂直切片；模块之间禁止互相 import，需要只读能力时只允许依赖对方 `domain/<module>/api`，装配在 `bootstrap` 完成。
-- `domain` 允许依赖 `infra` 与 `http/server`。这是为保持功能内聚而接受的取舍；复杂核心域可在模块内新增纯 `core/` 子包。
+- `domain` 允许依赖 `infra` 与 `http/{server,middleware}`。这是为保持功能内聚而接受的取舍；复杂核心域可在模块内新增纯 `core/` 子包。
 - 边界由 `internal/arch` 的 `go list` 测试强制执行。
 
 ## 模块契约

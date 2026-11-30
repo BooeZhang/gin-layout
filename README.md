@@ -416,12 +416,13 @@ Database (GORM)
 ### 中间件顺序
 
 1. RequestID - 生成请求 ID
-2. Recovery - 恐慌恢复
-3. Error - 错误响应
-4. Logger - 记录日志
-5. CORS - 跨域处理
-6. Auth - JWT 认证（受保护路由组）
-7. Require - 路由级权限码校验（`Require(code)`）
+2. Tracing - OTel span 与 trace 上下文
+3. Recovery - 恐慌恢复
+4. Error - 错误响应
+5. Logger - 记录日志
+6. CORS - 跨域处理
+7. Auth - JWT 认证（受保护路由组）
+8. Require - 路由级权限码校验（`Require(code)`）
 
 ### 目录归属判断（shared vs infra）
 
