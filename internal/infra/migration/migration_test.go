@@ -6,12 +6,12 @@ import (
 
 	"gin-layout/config"
 	"gin-layout/internal/bootstrap"
-	"gin-layout/internal/infra"
+	infradb "gin-layout/internal/infra/db"
 	"gin-layout/internal/infra/migration"
 )
 
 func TestRunAppliesVersionedSteps(t *testing.T) {
-	db, err := infra.NewDatabase(&config.DatabaseConfig{
+	db, err := infradb.NewDatabase(&config.DatabaseConfig{
 		Driver: "sqlite",
 		DSN:    filepath.Join(t.TempDir(), "migration.db"),
 	})

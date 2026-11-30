@@ -6,7 +6,7 @@ import (
 
 	"gorm.io/gorm"
 
-	"gin-layout/internal/infra"
+	infradb "gin-layout/internal/infra/db"
 )
 
 // Applied 记录已执行的迁移版本。
@@ -25,9 +25,9 @@ type Step struct {
 }
 
 // Run 按顺序执行未应用的迁移，并记录版本。
-func Run(db *infra.Database, steps ...Step) error {
+func Run(db *infradb.Database, steps ...Step) error {
 	if db == nil || db.DB == nil {
-		return infra.ErrDbIsNil
+		return infradb.ErrDbIsNil
 	}
 	if len(steps) == 0 {
 		return fmt.Errorf("no migration steps provided")

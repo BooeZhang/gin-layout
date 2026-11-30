@@ -93,8 +93,7 @@ gin-layout/
 │   │   └── _template/                   # make new-module 模板
 │   │
 │   ├── infra/                           # 技术实现（禁止 import domain/http）
-│   │   ├── database.go                  # 数据库连接
-│   │   ├── db/                          # 事务 Runner / Tx / OnCommit
+│   │   ├── db/                          # 数据库连接 + 事务 Runner / Tx / OnCommit
 │   │   ├── cache.go                     # Redis
 │   │   ├── jwt.go                       # JWT 签发/解析
 │   │   ├── token/                       # Token Manager 实现

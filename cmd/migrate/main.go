@@ -8,7 +8,7 @@ import (
 
 	"gin-layout/config"
 	"gin-layout/internal/bootstrap"
-	"gin-layout/internal/infra"
+	infradb "gin-layout/internal/infra/db"
 	"gin-layout/internal/infra/migration"
 )
 
@@ -25,7 +25,7 @@ func main() {
 	if err := log.Init(cfg.Log); err != nil {
 		panic(err)
 	}
-	db, err := infra.NewDatabase(&cfg.Database)
+	db, err := infradb.NewDatabase(&cfg.Database)
 	if err != nil {
 		log.Error().Err(err).Msg("connect database failed")
 		os.Exit(1)

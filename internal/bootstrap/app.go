@@ -21,14 +21,14 @@ import (
 
 type App struct {
 	HTTPServer        *server.Server
-	DB                *infra.Database
+	DB                *infradb.Database
 	Redis             *infra.RedisClient
 	policies          *infra.CasbinManager
 	shutdownTelemetry func(context.Context) error
 }
 
 type appInfra struct {
-	db    *infra.Database
+	db    *infradb.Database
 	redis *infra.RedisClient
 }
 
@@ -139,7 +139,7 @@ func NewApp(cfg *config.Config) (*App, error) {
 }
 
 func newInfra(cfg *config.Config) (appInfra, error) {
-	db, err := infra.NewDatabase(&cfg.Database)
+	db, err := infradb.NewDatabase(&cfg.Database)
 	if err != nil {
 		log.Error().Err(err).Msg("connect database failed")
 		return appInfra{}, err
@@ -159,7 +159,7 @@ func newInfra(cfg *config.Config) (appInfra, error) {
 }
 
 // 数据仓库初始化
-func newRepositories(db *infra.Database) appRepositories {
+func newRepositories(db *infradb.Database) appRepositories {
 	return appRepositories{
 		users: access.NewUserRepository(db.DB),
 		roles: access.NewRoleRepository(db.DB),
