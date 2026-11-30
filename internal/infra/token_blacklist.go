@@ -2,54 +2,35 @@ package infra
 
 import (
 	"context"
+	"strconv"
 	"time"
 
-	"gorm.io/gorm"
+	"github.com/redis/go-redis/v9"
 )
 
-type TokenBlacklistModel struct {
-	ID        int64     `gorm:"primaryKey"`
-	CreatedAt time.Time `gorm:"autoCreateTime"`
-	UpdatedAt time.Time `gorm:"autoUpdateTime"`
-	TokenHash string    `gorm:"size:255;not null"`
-	UserID    int64     `gorm:"index"`
-	ExpiresAt time.Time `gorm:"index"`
+const revokedTokenKeyPrefix = "auth:revoked:"
+
+// RedisTokenBlacklist 使用 Redis TTL 保存已吊销令牌，随令牌过期自动清理。
+type RedisTokenBlacklist struct {
+	client redis.UniversalClient
 }
 
-func (TokenBlacklistModel) TableName() string { return "token_black_lists" }
-
-type TokenBlacklistRepository struct {
-	crud *CRUDRepository[TokenBlacklistModel, int64]
-	db   *gorm.DB
+func NewRedisTokenBlacklist(client redis.UniversalClient) *RedisTokenBlacklist {
+	return &RedisTokenBlacklist{client: client}
 }
 
-func NewTokenBlacklistRepository(db *gorm.DB) *TokenBlacklistRepository {
-	return &TokenBlacklistRepository{
-		db:   db,
-		crud: NewCRUDRepository[TokenBlacklistModel, int64](db),
+func (b *RedisTokenBlacklist) Exists(ctx context.Context, tokenHash string) (bool, error) {
+	n, err := b.client.Exists(ctx, revokedTokenKeyPrefix+tokenHash).Result()
+	if err != nil {
+		return false, err
 	}
+	return n > 0, nil
 }
 
-func (r *TokenBlacklistRepository) Exists(ctx context.Context, tokenHash string) (bool, error) {
-	count, err := gorm.G[TokenBlacklistModel](r.db).
-		Where("token_hash = ?", tokenHash).
-		Where("expires_at > CURRENT_TIMESTAMP").
-		Count(ctx, "id")
-	return count > 0, err
-}
-
-func (r *TokenBlacklistRepository) Add(ctx context.Context, tokenHash string, userID int64, expiresAt time.Time) error {
-	return r.crud.Create(ctx, &TokenBlacklistModel{
-		TokenHash: tokenHash,
-		UserID:    userID,
-		ExpiresAt: expiresAt,
-	})
-}
-
-// DeleteExpired 删除所有过期的黑名单项
-func (r *TokenBlacklistRepository) DeleteExpired(ctx context.Context) error {
-	_, err := gorm.G[TokenBlacklistModel](r.db).
-		Where("expires_at < CURRENT_TIMESTAMP").
-		Delete(ctx)
-	return err
+func (b *RedisTokenBlacklist) Add(ctx context.Context, tokenHash string, userID int64, expiresAt time.Time) error {
+	ttl := time.Until(expiresAt)
+	if ttl <= 0 {
+		return nil
+	}
+	return b.client.Set(ctx, revokedTokenKeyPrefix+tokenHash, strconv.FormatInt(userID, 10), ttl).Err()
 }

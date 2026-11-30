@@ -17,7 +17,7 @@ func Init(cfg Config) error {
 		return ErrAlreadyInitialized
 	}
 
-	cfg, err := cfg.validate()
+	cfg, err := cfg.Validate()
 	if err != nil {
 		return err
 	}

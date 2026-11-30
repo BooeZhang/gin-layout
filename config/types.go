@@ -1,7 +1,5 @@
 package config
 
-import "gin-layout/internal/infra/log"
-
 // Config 配置
 type Config struct {
 	Server      ServerConfig      `mapstructure:"server"`
@@ -9,7 +7,7 @@ type Config struct {
 	Redis       RedisConfig       `mapstructure:"redis"`
 	JWT         JWTConfig         `mapstructure:"jwt"`
 	Casbin      CasbinConfig      `mapstructure:"casbin"`
-	Log         log.Config        `mapstructure:"log"`
+	Log         LogConfig         `mapstructure:"log"`
 	Initializer InitializerConfig `mapstructure:"initializer"`
 }
 
@@ -58,13 +56,6 @@ type JWTConfig struct {
 // CasbinConfig Casbin配置
 type CasbinConfig struct {
 	ModelPath string `mapstructure:"modelPath"`
-}
-
-// LogConfig 日志配置
-type LogConfig struct {
-	Level      string `mapstructure:"level"`
-	Format     string `mapstructure:"format"`
-	OutputPath string `mapstructure:"outputPath"`
 }
 
 // InitializerConfig 启动初始化配置

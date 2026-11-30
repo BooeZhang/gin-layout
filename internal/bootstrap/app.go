@@ -3,7 +3,6 @@ package bootstrap
 import (
 	"context"
 	"gin-layout/internal/infra/log"
-	"time"
 
 	"gin-layout/config"
 	"gin-layout/internal/bootstrap/initializer"
@@ -19,13 +18,10 @@ import (
 	"gin-layout/internal/shared/token"
 )
 
-const blacklistCleanupInterval = 1 * time.Hour
-
 type App struct {
-	HTTPServer    *server.Server
-	DB            *infra.Database
-	Redis         *infra.RedisClient
-	cleanupCancel context.CancelFunc
+	HTTPServer *server.Server
+	DB         *infra.Database
+	Redis      *infra.RedisClient
 }
 
 type appInfra struct {
@@ -43,10 +39,9 @@ func (i appInfra) Close() {
 }
 
 type appRepositories struct {
-	users          *sysuser.SysUserRepository
-	roles          *role.RoleRepository
-	menus          *menu.MenuRepository
-	tokenBlacklist *infra.TokenBlacklistRepository
+	users *sysuser.SysUserRepository
+	roles *role.RoleRepository
+	menus *menu.MenuRepository
 }
 
 type serviceDeps struct {
@@ -90,7 +85,7 @@ func NewApp(cfg *config.Config) (*App, error) {
 		return nil, err
 	}
 
-	tokenManager := token.NewManager(infra.NewJWTIssuer(&cfg.JWT), repos.tokenBlacklist)
+	tokenManager := token.NewManager(infra.NewJWTIssuer(&cfg.JWT), infra.NewRedisTokenBlacklist(infra_.redis.Client))
 	services := newServices(serviceDeps{
 		Cfg:      cfg,
 		Tokens:   tokenManager,
@@ -127,7 +122,6 @@ func NewApp(cfg *config.Config) (*App, error) {
 
 	appReady = true
 	app := &App{HTTPServer: httpServer, DB: infra_.db, Redis: infra_.redis}
-	app.startBlacklistCleanup(repos.tokenBlacklist)
 
 	return app, nil
 }
@@ -155,10 +149,9 @@ func newInfra(cfg *config.Config) (appInfra, error) {
 // 数据仓库初始化
 func newRepositories(db *infra.Database) appRepositories {
 	return appRepositories{
-		users:          sysuser.NewRepository(db.DB),
-		roles:          role.NewRepository(db.DB),
-		menus:          menu.NewRepository(db.DB),
-		tokenBlacklist: infra.NewTokenBlacklistRepository(db.DB),
+		users: sysuser.NewRepository(db.DB),
+		roles: role.NewRepository(db.DB),
+		menus: menu.NewRepository(db.DB),
 	}
 }
 
@@ -202,10 +195,6 @@ func newAdminRouter(services appServices, policies policy.Manager) *router.Admin
 }
 
 func (app *App) Cleanup() {
-	if app.cleanupCancel != nil {
-		app.cleanupCancel()
-	}
-
 	log.Info().Msg("application shutting down")
 
 	if app.DB != nil {
@@ -214,35 +203,4 @@ func (app *App) Cleanup() {
 	if app.Redis != nil {
 		_ = app.Redis.Close()
 	}
-}
-
-// 启动一个后台 goroutine，定期从数据库中移除过期的令牌黑名单
-func (app *App) startBlacklistCleanup(repo *infra.TokenBlacklistRepository) {
-	ctx, cancel := context.WithCancel(context.Background())
-	app.cleanupCancel = cancel
-
-	go func() {
-		ticker := time.NewTicker(blacklistCleanupInterval)
-		defer ticker.Stop()
-
-		// 在启动时立即运行一次
-		if err := repo.DeleteExpired(ctx); err != nil {
-			log.Error().Err(err).Msg("initial blacklist cleanup failed")
-		} else {
-			log.Debug().Msg("initial blacklist cleanup done")
-		}
-
-		for {
-			select {
-			case <-ticker.C:
-				if err := repo.DeleteExpired(ctx); err != nil {
-					log.Error().Err(err).Msg("periodic blacklist cleanup failed")
-				} else {
-					log.Debug().Msg("periodic blacklist cleanup done")
-				}
-			case <-ctx.Done():
-				return
-			}
-		}
-	}()
 }

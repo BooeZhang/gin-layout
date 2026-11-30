@@ -13,7 +13,7 @@ type Logger struct {
 
 // New 新建一个 log 对象
 func New(cfg Config) (*Logger, error) {
-	cfg, err := cfg.validate()
+	cfg, err := cfg.Validate()
 	if err != nil {
 		return nil, err
 	}

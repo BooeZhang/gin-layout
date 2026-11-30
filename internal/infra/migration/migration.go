@@ -21,7 +21,6 @@ func Run(db *infra.Database) error {
 		&role.Role{},
 		&role.RoleMenu{},
 		&menu.Menu{},
-		&infra.TokenBlacklistModel{},
 	); err != nil {
 		return fmt.Errorf("auto migrate application schema: %w", err)
 	}

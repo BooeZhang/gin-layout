@@ -32,7 +32,6 @@ func TestRunCreatesApplicationTables(t *testing.T) {
 		"roles",
 		"role_menus",
 		"menus",
-		"token_black_lists",
 	} {
 		if !db.DB.Migrator().HasTable(table) {
 			t.Errorf("table %q was not created", table)
