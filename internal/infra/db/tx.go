@@ -35,6 +35,16 @@ func FromContext(ctx context.Context) (Tx, bool) {
 	return tx, ok
 }
 
+// MustTx 返回当前事务；写操作必须在事务内执行，否则 panic。
+// 这是脚手架对"事务边界在业务层"的运行时保护。
+func MustTx(ctx context.Context) Tx {
+	tx, ok := FromContext(ctx)
+	if !ok {
+		panic("db: write operation outside transaction")
+	}
+	return tx
+}
+
 // Runner 负责开启事务、传递事务上下文，并在提交后执行回调。
 type Runner struct {
 	db *gorm.DB

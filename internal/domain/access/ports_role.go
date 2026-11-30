@@ -11,8 +11,6 @@ type RoleStore interface {
 	Delete(ctx context.Context, id int64) error
 	FindByID(ctx context.Context, id int64) (*Role, bool, error)
 	FindByIDs(ctx context.Context, ids []int64) ([]Role, error)
-	CreateWithMenu(ctx context.Context, role *Role, menuIDs []int64) error
-	UpdateWithMenu(ctx context.Context, role *Role, menuIDs []int64) error
 	DeleteWithRoleID(ctx context.Context, roleID int64) error
 	FindByCode(ctx context.Context, code string) (*Role, bool, error)
 	FindCodesByIDs(ctx context.Context, roleIDs []int64) ([]string, error)

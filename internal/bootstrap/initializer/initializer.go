@@ -14,6 +14,7 @@ import (
 
 	"gin-layout/config"
 	"gin-layout/internal/domain/access"
+	infradb "gin-layout/internal/infra/db"
 	"gin-layout/internal/shared/policy"
 )
 
@@ -52,6 +53,7 @@ type Initializer struct {
 	roleRepo *access.RoleRepository
 	menuRepo *access.MenuRepository
 	policies policy.Manager
+	tx       *infradb.Runner
 }
 
 type Deps struct {
@@ -60,6 +62,7 @@ type Deps struct {
 	Roles    *access.RoleRepository
 	Menus    *access.MenuRepository
 	Policies policy.Manager
+	Tx       *infradb.Runner
 }
 
 func NewInitializer(deps Deps) *Initializer {
@@ -69,17 +72,20 @@ func NewInitializer(deps Deps) *Initializer {
 		roleRepo: deps.Roles,
 		menuRepo: deps.Menus,
 		policies: deps.Policies,
+		tx:       deps.Tx,
 	}
 }
 
 func (i *Initializer) Run(ctx context.Context) error {
-	if err := i.initSuperAdmin(ctx); err != nil {
-		return fmt.Errorf("initialize super admin: %w", err)
-	}
-	if err := i.initMenu(ctx); err != nil {
-		return fmt.Errorf("initialize menu: %w", err)
-	}
-	return nil
+	return i.tx.Run(ctx, func(ctx context.Context, _ infradb.Tx) error {
+		if err := i.initSuperAdmin(ctx); err != nil {
+			return fmt.Errorf("initialize super admin: %w", err)
+		}
+		if err := i.initMenu(ctx); err != nil {
+			return fmt.Errorf("initialize menu: %w", err)
+		}
+		return nil
+	})
 }
 
 func (i *Initializer) initSuperAdmin(ctx context.Context) error {

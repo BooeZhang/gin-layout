@@ -2,13 +2,10 @@ package token
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"strings"
 	"time"
 
 	"gin-layout/internal/shared/apperror"
-	"gin-layout/internal/shared/reqctx"
 )
 
 const (
@@ -64,56 +61,4 @@ func ParseBearer(authHeader string) (string, error) {
 		return "", ErrInvalidAccessToken
 	}
 	return strings.TrimPrefix(authHeader, prefix), nil
-}
-
-func tokenHash(raw string) string {
-	sum := sha256.Sum256([]byte(raw))
-	return hex.EncodeToString(sum[:])
-}
-
-type manager struct {
-	issuer    Issuer
-	blacklist BlacklistRepository
-}
-
-func NewManager(issuer Issuer, blacklist BlacklistRepository) Manager {
-	return &manager{issuer: issuer, blacklist: blacklist}
-}
-
-func (m *manager) Issue(userID int64, subject string) (Pair, error) {
-	return m.issuer.Issue(userID, subject)
-}
-
-func (m *manager) Parse(raw string) (*Claims, error) {
-	return m.issuer.Parse(raw)
-}
-
-func (m *manager) IsRevoked(ctx context.Context, raw string) (bool, error) {
-	return m.blacklist.Exists(ctx, tokenHash(raw))
-}
-
-func (m *manager) Revoke(ctx context.Context, raw string, userID int64, expiresAt time.Time) error {
-	return m.blacklist.Add(ctx, tokenHash(raw), userID, expiresAt)
-}
-
-func (m *manager) RevokeCurrent(ctx context.Context) (bool, error) {
-	user, ok := reqctx.CurrentUserFromContext(ctx)
-	if !ok {
-		return false, ErrUnauthenticated
-	}
-
-	raw, ok := reqctx.CurrentTokenFromContext(ctx)
-	if !ok {
-		return false, ErrUnauthenticated
-	}
-
-	claims, err := m.issuer.Parse(raw)
-	if err != nil {
-		return false, err
-	}
-
-	if err := m.Revoke(ctx, raw, user.UserID, claims.ExpiresAt); err != nil {
-		return false, err
-	}
-	return true, nil
 }

@@ -16,7 +16,3 @@ type Manager interface {
 	DeleteRole(ctx context.Context, roleCode string) error
 	Enforce(subject, object, action string) (bool, error)
 }
-
-type PermissionResolver interface {
-	ResolvePermissionCode(url, method string) (string, bool)
-}

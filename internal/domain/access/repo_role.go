@@ -8,20 +8,27 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"gin-layout/internal/infra"
+	infradb "gin-layout/internal/infra/db"
 	"gin-layout/internal/shared/page"
 )
 
 type RoleRepository struct {
-	*infra.CRUDRepository[Role, int64]
 	db *gorm.DB
 }
 
 func NewRoleRepository(db *gorm.DB) *RoleRepository {
-	return &RoleRepository{
-		db:             db,
-		CRUDRepository: infra.NewCRUDRepository[Role, int64](db),
+	return &RoleRepository{db: db}
+}
+
+func (r *RoleRepository) conn(ctx context.Context) *gorm.DB {
+	if tx, ok := infradb.FromContext(ctx); ok {
+		return tx.Gorm()
 	}
+	return r.db.WithContext(ctx)
+}
+
+func (r *RoleRepository) write(ctx context.Context) *gorm.DB {
+	return infradb.MustTx(ctx).Gorm()
 }
 
 type roleListQuery struct {
@@ -31,11 +38,42 @@ type roleListQuery struct {
 	Enabled *bool
 }
 
+func (r *RoleRepository) Create(ctx context.Context, role *Role) error {
+	return gorm.G[Role](r.write(ctx)).Create(ctx, role)
+}
+
+func (r *RoleRepository) Update(ctx context.Context, role *Role) error {
+	return r.write(ctx).Save(role).Error
+}
+
+func (r *RoleRepository) Delete(ctx context.Context, id int64) error {
+	_, err := gorm.G[Role](r.write(ctx)).Where("id = ?", id).Delete(ctx)
+	return err
+}
+
+func (r *RoleRepository) FindByID(ctx context.Context, id int64) (*Role, bool, error) {
+	m, err := gorm.G[Role](r.conn(ctx)).Where("id = ?", id).First(ctx)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, false, nil
+		}
+		return nil, false, err
+	}
+	return &m, true, nil
+}
+
+func (r *RoleRepository) FindByIDs(ctx context.Context, ids []int64) ([]Role, error) {
+	if len(ids) == 0 {
+		return []Role{}, nil
+	}
+	return gorm.G[Role](r.conn(ctx)).Where("id IN ?", ids).Find(ctx)
+}
+
 func (r *RoleRepository) List(ctx context.Context, q roleListQuery) ([]Role, int64, error) {
 	var total int64
 	query := q.Normalize()
 
-	filter := r.db.Model(&Role{})
+	filter := r.conn(ctx).Model(&Role{})
 	if q.Name != nil {
 		filter = filter.Where("name LIKE ?", *q.Name+"%")
 	}
@@ -51,62 +89,26 @@ func (r *RoleRepository) List(ctx context.Context, q roleListQuery) ([]Role, int
 	}
 
 	var models []Role
-	err := filter.Offset(query.Offset()).Limit(query.PageSize).Find(&models).Error
-	if err != nil {
+	if err := filter.Offset(query.Offset()).Limit(query.PageSize).Find(&models).Error; err != nil {
 		return nil, 0, err
 	}
-
 	return models, total, nil
 }
 
-func (r *RoleRepository) CreateWithMenu(ctx context.Context, role *Role, menuIDs []int64) error {
-	err := r.db.Transaction(func(tx *gorm.DB) error {
-		if err := gorm.G[Role](tx).Create(ctx, role); err != nil {
-			return err
-		}
-		return r.replaceRoleMenu(ctx, tx, role.ID, menuIDs)
-	})
-	return err
-}
-
-func (r *RoleRepository) UpdateWithMenu(ctx context.Context, role *Role, menuIDs []int64) error {
-	err := r.db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Save(role).Error; err != nil {
-			return err
-		}
-		return r.replaceRoleMenu(ctx, tx, role.ID, menuIDs)
-	})
-	return err
-}
-
-func (r *RoleRepository) replaceRoleMenu(ctx context.Context, tx *gorm.DB, roleID int64, menuIDs []int64) error {
-	if err := tx.Where("role_id = ?", roleID).Delete(&RoleMenu{}).Error; err != nil {
+// DeleteWithRoleID 在调用方事务内删除角色及其关联。
+func (r *RoleRepository) DeleteWithRoleID(ctx context.Context, roleID int64) error {
+	db := r.write(ctx)
+	if err := db.Where("role_id = ?", roleID).Delete(&RoleMenu{}).Error; err != nil {
 		return err
 	}
-	if len(menuIDs) == 0 {
-		return nil
+	if err := db.Where("role_id = ?", roleID).Delete(&SysUserRole{}).Error; err != nil {
+		return err
 	}
-
-	items := lo.Map(menuIDs, func(item int64, _ int) RoleMenu {
-		return RoleMenu{RoleID: roleID, MenuID: item}
-	})
-	return tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&items).Error
-}
-
-func (r *RoleRepository) DeleteWithRoleID(ctx context.Context, roleID int64) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("role_id = ?", roleID).Delete(&RoleMenu{}).Error; err != nil {
-			return err
-		}
-		if err := tx.Where("role_id = ?", roleID).Delete(&SysUserRole{}).Error; err != nil {
-			return err
-		}
-		return tx.Where("id = ?", roleID).Delete(&Role{}).Error
-	})
+	return db.Where("id = ?", roleID).Delete(&Role{}).Error
 }
 
 func (r *RoleRepository) FindByCode(ctx context.Context, code string) (*Role, bool, error) {
-	m, err := gorm.G[Role](r.db).Where("code = ?", code).First(ctx)
+	m, err := gorm.G[Role](r.conn(ctx)).Where("code = ?", code).First(ctx)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, false, nil
@@ -121,8 +123,7 @@ func (r *RoleRepository) FindCodesByIDs(ctx context.Context, roleIDs []int64) ([
 		return nil, nil
 	}
 	var codes []string
-	err := r.db.WithContext(ctx).Model(&Role{}).Where("id IN ?", roleIDs).Pluck("code", &codes).Error
-	if err != nil {
+	if err := r.conn(ctx).Model(&Role{}).Where("id IN ?", roleIDs).Pluck("code", &codes).Error; err != nil {
 		return nil, err
 	}
 	return codes, nil
@@ -133,7 +134,7 @@ func (r *RoleRepository) FindByUserIDs(ctx context.Context, userIDs []int64, ena
 		return []Role{}, nil
 	}
 
-	db := r.db.WithContext(ctx).Model(&Role{}).
+	db := r.conn(ctx).Model(&Role{}).
 		Joins("JOIN sys_user_roles ON sys_user_roles.role_id = roles.id").
 		Where("sys_user_roles.user_id IN ?", userIDs)
 	if enabled != nil {
@@ -149,15 +150,12 @@ func (r *RoleRepository) FindByUserIDs(ctx context.Context, userIDs []int64, ena
 
 func (r *RoleRepository) FindByIDWithPerm(ctx context.Context, roleID int64) (*Role, bool, error) {
 	m, found, err := r.FindByID(ctx, roleID)
-	if err != nil {
-		return nil, false, err
-	}
-	if !found {
-		return nil, false, nil
+	if err != nil || !found {
+		return m, found, err
 	}
 
 	var menuIDs []int64
-	if err := r.db.WithContext(ctx).Model(&RoleMenu{}).Where("role_id = ?", roleID).Pluck("menu_id", &menuIDs).Error; err != nil {
+	if err := r.conn(ctx).Model(&RoleMenu{}).Where("role_id = ?", roleID).Pluck("menu_id", &menuIDs).Error; err != nil {
 		return nil, false, err
 	}
 	m.MenuIDs = menuIDs
@@ -165,34 +163,35 @@ func (r *RoleRepository) FindByIDWithPerm(ctx context.Context, roleID int64) (*R
 }
 
 func (r *RoleRepository) ListAll(ctx context.Context) ([]Role, error) {
-	return gorm.G[Role](r.db).Where("enabled = ?", true).Order("sort ASC, id ASC").Find(ctx)
+	return gorm.G[Role](r.conn(ctx)).Where("enabled = ?", true).Order("sort ASC, id ASC").Find(ctx)
 }
 
 func (r *RoleRepository) RoleAddUser(ctx context.Context, data []SysUserRole) error {
 	if len(data) == 0 {
 		return nil
 	}
-	return r.db.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&data).Error
+	return r.write(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&data).Error
 }
 
 func (r *RoleRepository) RoleRemoveUser(ctx context.Context, roleID int64, userIDs []int64) error {
 	if len(userIDs) == 0 {
 		return nil
 	}
-	return r.db.WithContext(ctx).Where("role_id = ? AND user_id IN ?", roleID, userIDs).Delete(&SysUserRole{}).Error
+	return r.write(ctx).Where("role_id = ? AND user_id IN ?", roleID, userIDs).Delete(&SysUserRole{}).Error
 }
 
+// ReplaceRoleMenus 在调用方事务内替换角色菜单；空切片表示清空。
 func (r *RoleRepository) ReplaceRoleMenus(ctx context.Context, roleID int64, menuIDs []int64) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("role_id = ?", roleID).Delete(&RoleMenu{}).Error; err != nil {
-			return err
-		}
-		if len(menuIDs) == 0 {
-			return nil
-		}
-		items := lo.Map(menuIDs, func(item int64, _ int) RoleMenu {
-			return RoleMenu{RoleID: roleID, MenuID: item}
-		})
-		return tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&items).Error
+	db := r.write(ctx)
+	if err := db.Where("role_id = ?", roleID).Delete(&RoleMenu{}).Error; err != nil {
+		return err
+	}
+	if len(menuIDs) == 0 {
+		return nil
+	}
+
+	items := lo.Map(menuIDs, func(item int64, _ int) RoleMenu {
+		return RoleMenu{RoleID: roleID, MenuID: item}
 	})
+	return db.Clauses(clause.OnConflict{DoNothing: true}).Create(&items).Error
 }

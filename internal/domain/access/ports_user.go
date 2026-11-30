@@ -15,8 +15,6 @@ type UserStore interface {
 	FindByAccount(ctx context.Context, account string) (*SysUser, bool, error)
 	FindByIDWithRoles(ctx context.Context, id int64) (*SysUser, bool, error)
 	UpdateLastLogin(ctx context.Context, userID int64, lastLoginAt time.Time) error
-	CreateWithRoles(ctx context.Context, u *SysUser, roleIDs []int64) error
-	UpdateWithRoles(ctx context.Context, u *SysUser, roleIDs []int64) error
 	ReplaceUserRoles(ctx context.Context, userID int64, roleIDs []int64) error
 	FindByIDs(ctx context.Context, ids []int64) ([]SysUser, error)
 }

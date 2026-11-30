@@ -4,60 +4,31 @@ import (
 	"context"
 	"fmt"
 	"gin-layout/internal/infra/log"
-	"strings"
-	"sync"
 
+	infradb "gin-layout/internal/infra/db"
 	"gin-layout/internal/shared/common"
 )
 
 type MenuService struct {
 	common.BaseService
 
-	repo        MenuStore
-	permMapMu   sync.RWMutex
-	permCodeMap map[string]string
+	tx *infradb.Runner
+
+	repo MenuStore
 }
 
 type MenuDeps struct {
 	Base common.BaseService
+	Tx   *infradb.Runner
 	Repo MenuStore
 }
 
 func NewMenuService(deps MenuDeps) *MenuService {
 	return &MenuService{
 		BaseService: deps.Base,
+		tx:          deps.Tx,
 		repo:        deps.Repo,
 	}
-}
-
-func permissionMapKey(url, method string) string {
-	return strings.ToUpper(strings.TrimSpace(method)) + " " + strings.TrimSpace(url)
-}
-
-func (s *MenuService) LoadPermissionMap(ctx context.Context) error {
-	permissions, err := s.repo.ListAll(ctx)
-	if err != nil {
-		return fmt.Errorf("LoadPermissionMap: %w", err)
-	}
-
-	permCodeMap := make(map[string]string, len(permissions))
-	for _, menu := range permissions {
-		if menu.PermCode != nil {
-			permCodeMap[permissionMapKey(menu.APIPath, menu.Method)] = *menu.PermCode
-		}
-	}
-
-	s.permMapMu.Lock()
-	s.permCodeMap = permCodeMap
-	s.permMapMu.Unlock()
-	return nil
-}
-
-func (s *MenuService) ResolvePermissionCode(url, method string) (string, bool) {
-	s.permMapMu.RLock()
-	defer s.permMapMu.RUnlock()
-	code, ok := s.permCodeMap[permissionMapKey(url, method)]
-	return code, ok
 }
 
 func (s *MenuService) List(ctx context.Context) ([]MenuItem, error) {
@@ -91,11 +62,10 @@ func (s *MenuService) Create(ctx context.Context, in CreateMenuReq) (res CreateM
 	m := &Menu{}
 	applyCreateInput(m, in)
 
-	if err := s.repo.Create(ctx, m); err != nil {
+	if err := s.tx.Run(ctx, func(ctx context.Context, _ infradb.Tx) error {
+		return s.repo.Create(ctx, m)
+	}); err != nil {
 		return res, fmt.Errorf("CreateMenu (name=%s): %w", in.Name, err)
-	}
-	if err := s.LoadPermissionMap(ctx); err != nil {
-		return res, fmt.Errorf("refresh perm map after create: %w", err)
 	}
 	return CreateMenuRes{ID: m.ID}, nil
 }
@@ -123,22 +93,20 @@ func (s *MenuService) Update(ctx context.Context, in UpdateMenuReq) (res UpdateM
 	}
 	applyUpdateFields(m, in)
 
-	if err := s.repo.Update(ctx, m); err != nil {
+	if err := s.tx.Run(ctx, func(ctx context.Context, _ infradb.Tx) error {
+		return s.repo.Update(ctx, m)
+	}); err != nil {
 		return res, err
-	}
-	if err := s.LoadPermissionMap(ctx); err != nil {
-		return res, fmt.Errorf("refresh perm map after update: %w", err)
 	}
 	return res, nil
 }
 
 func (s *MenuService) Delete(ctx context.Context, id int64) error {
 	log.Ctx(ctx).Debug().Int64("menuID", id).Msg("deleting menu")
-	if err := s.repo.Delete(ctx, id); err != nil {
+	if err := s.tx.Run(ctx, func(ctx context.Context, _ infradb.Tx) error {
+		return s.repo.Delete(ctx, id)
+	}); err != nil {
 		return fmt.Errorf("DeleteMenu (id=%d): %w", id, err)
-	}
-	if err := s.LoadPermissionMap(ctx); err != nil {
-		return fmt.Errorf("refresh perm map after delete: %w", err)
 	}
 	return nil
 }

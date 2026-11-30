@@ -11,6 +11,8 @@ import (
 	"gin-layout/internal/http/router"
 	"gin-layout/internal/http/server"
 	"gin-layout/internal/infra"
+	infradb "gin-layout/internal/infra/db"
+	infratoken "gin-layout/internal/infra/token"
 	"gin-layout/internal/shared/common"
 	"gin-layout/internal/shared/policy"
 	"gin-layout/internal/shared/token"
@@ -83,12 +85,14 @@ func NewApp(cfg *config.Config) (*App, error) {
 		return nil, err
 	}
 
-	tokenManager := token.NewManager(infra.NewJWTIssuer(&cfg.JWT), infra.NewRedisTokenBlacklist(infra_.redis.Client))
+	tokenManager := infratoken.NewManager(infra.NewJWTIssuer(&cfg.JWT), infra.NewRedisTokenBlacklist(infra_.redis.Client))
+	txRunner := infradb.NewRunner(infra_.db.DB)
+
 	services := newServices(serviceDeps{
 		Cfg:      cfg,
 		Tokens:   tokenManager,
 		Policies: policies,
-	}, infra_, repos)
+	}, infra_, repos, txRunner)
 
 	init := initializer.NewInitializer(initializer.Deps{
 		Cfg:      cfg,
@@ -96,14 +100,10 @@ func NewApp(cfg *config.Config) (*App, error) {
 		Roles:    repos.roles,
 		Menus:    repos.menus,
 		Policies: policies,
+		Tx:       txRunner,
 	})
 	if err := init.Run(context.Background()); err != nil {
 		log.Error().Err(err).Msg("bootstrap initialization failed")
-		return nil, err
-	}
-
-	if err := services.menus.LoadPermissionMap(context.Background()); err != nil {
-		log.Error().Err(err).Msg("load permission map failed")
 		return nil, err
 	}
 
@@ -153,9 +153,9 @@ func newRepositories(db *infra.Database) appRepositories {
 	}
 }
 
-func newServices(deps serviceDeps, infra_ appInfra, repos appRepositories) appServices {
+func newServices(deps serviceDeps, infra_ appInfra, repos appRepositories, txRunner *infradb.Runner) appServices {
 	base := common.NewBaseService(deps.Cfg)
-	menuSvc := access.NewMenuService(access.MenuDeps{Base: base, Repo: repos.menus})
+	menuSvc := access.NewMenuService(access.MenuDeps{Base: base, Tx: txRunner, Repo: repos.menus})
 	roleSvc := access.NewRoleService(access.RoleDeps{
 		Base:   base,
 		Repo:   repos.roles,
@@ -182,13 +182,12 @@ func newServices(deps serviceDeps, infra_ appInfra, repos appRepositories) appSe
 
 func newAdminRouter(services appServices, policies policy.Manager) *router.AdminRouter {
 	return router.NewAdminRouter(router.AdminRouterConfig{
-		Health:  health.NewHandler(services.health),
-		User:    access.NewUserHandler(services.users),
-		Role:    access.NewRoleHandler(services.roles),
-		Menu:    access.NewMenuHandler(services.menus),
-		Tokens:  services.tokenManager,
-		Policy:  policies,
-		PermMap: services.menus,
+		Health: health.NewHandler(services.health),
+		User:   access.NewUserHandler(services.users),
+		Role:   access.NewRoleHandler(services.roles),
+		Menu:   access.NewMenuHandler(services.menus),
+		Tokens: services.tokenManager,
+		Policy: policies,
 	})
 }
 

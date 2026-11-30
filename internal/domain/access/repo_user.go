@@ -9,20 +9,29 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"gin-layout/internal/infra"
+	infradb "gin-layout/internal/infra/db"
 	"gin-layout/internal/shared/page"
 )
 
 type UserRepository struct {
-	*infra.CRUDRepository[SysUser, int64]
 	db *gorm.DB
 }
 
 func NewUserRepository(db *gorm.DB) *UserRepository {
-	return &UserRepository{
-		db:             db,
-		CRUDRepository: infra.NewCRUDRepository[SysUser, int64](db),
+	return &UserRepository{db: db}
+}
+
+// conn 在事务内复用事务连接，事务外使用根连接。
+func (r *UserRepository) conn(ctx context.Context) *gorm.DB {
+	if tx, ok := infradb.FromContext(ctx); ok {
+		return tx.Gorm()
 	}
+	return r.db.WithContext(ctx)
+}
+
+// write 返回写连接；未开启事务时 panic，避免事务外静默写入。
+func (r *UserRepository) write(ctx context.Context) *gorm.DB {
+	return infradb.MustTx(ctx).Gorm()
 }
 
 type userListQuery struct {
@@ -34,9 +43,40 @@ type userListQuery struct {
 	Enabled  *bool
 }
 
+func (r *UserRepository) Create(ctx context.Context, entity *SysUser) error {
+	return gorm.G[SysUser](r.write(ctx)).Create(ctx, entity)
+}
+
+func (r *UserRepository) Update(ctx context.Context, entity *SysUser) error {
+	return r.write(ctx).Save(entity).Error
+}
+
+func (r *UserRepository) Delete(ctx context.Context, id int64) error {
+	_, err := gorm.G[SysUser](r.write(ctx)).Where("id = ?", id).Delete(ctx)
+	return err
+}
+
+func (r *UserRepository) FindByID(ctx context.Context, id int64) (*SysUser, bool, error) {
+	m, err := gorm.G[SysUser](r.conn(ctx)).Where("id = ?", id).First(ctx)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, false, nil
+		}
+		return nil, false, err
+	}
+	return &m, true, nil
+}
+
+func (r *UserRepository) FindByIDs(ctx context.Context, ids []int64) ([]SysUser, error) {
+	if len(ids) == 0 {
+		return []SysUser{}, nil
+	}
+	return gorm.G[SysUser](r.conn(ctx)).Where("id IN ?", ids).Find(ctx)
+}
+
 func (r *UserRepository) loadRoleIDs(ctx context.Context, userID int64) ([]int64, error) {
 	var ids []int64
-	if err := r.db.WithContext(ctx).Model(&SysUserRole{}).Where("user_id = ?", userID).Pluck("role_id", &ids).Error; err != nil {
+	if err := r.conn(ctx).Model(&SysUserRole{}).Where("user_id = ?", userID).Pluck("role_id", &ids).Error; err != nil {
 		return nil, err
 	}
 	return ids, nil
@@ -46,7 +86,7 @@ func (r *UserRepository) List(ctx context.Context, q userListQuery) ([]SysUser, 
 	var total int64
 	query := q.Normalize()
 
-	filter := r.db.Model(&SysUser{})
+	filter := r.conn(ctx).Model(&SysUser{})
 	if q.Account != nil {
 		filter = filter.Where("account LIKE ?", *q.Account+"%")
 	}
@@ -77,74 +117,40 @@ func (r *UserRepository) List(ctx context.Context, q userListQuery) ([]SysUser, 
 }
 
 func (r *UserRepository) FindByAccount(ctx context.Context, account string) (*SysUser, bool, error) {
-	m, err := gorm.G[SysUser](r.db).Where("account = ?", account).First(ctx)
+	m, err := gorm.G[SysUser](r.conn(ctx)).Where("account = ?", account).First(ctx)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, false, nil
 		}
-
 		return nil, false, err
 	}
 	return &m, true, nil
 }
 
-func (r *UserRepository) CreateWithRoles(ctx context.Context, u *SysUser, roleIDs []int64) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := gorm.G[SysUser](tx).Create(ctx, u); err != nil {
-			return err
-		}
-		return r.replaceUserRoles(ctx, tx, u.ID, roleIDs)
-	})
-}
-
-func (r *UserRepository) UpdateWithRoles(ctx context.Context, u *SysUser, roleIDs []int64) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Save(u).Error; err != nil {
-			return err
-		}
-		return r.replaceUserRoles(ctx, tx, u.ID, roleIDs)
-	})
-}
-
-func (r *UserRepository) replaceUserRoles(ctx context.Context, tx *gorm.DB, userID int64, roleIDs []int64) error {
-	if _, err := gorm.G[SysUserRole](tx).Where("user_id = ?", userID).Delete(ctx); err != nil {
-		return err
-	}
-
-	items := lo.Map(roleIDs, func(roleID int64, _ int) SysUserRole {
-		return SysUserRole{UserID: userID, RoleID: roleID}
-	})
-
-	if len(items) > 0 {
-		if err := tx.WithContext(ctx).Create(&items).Error; err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 func (r *UserRepository) FindByIDWithRoles(ctx context.Context, id int64) (*SysUser, bool, error) {
-	var m SysUser
-	if err := r.db.WithContext(ctx).Where("id = ?", id).First(&m).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, false, nil
-		}
-		return nil, false, err
+	m, found, err := r.FindByID(ctx, id)
+	if err != nil || !found {
+		return m, found, err
 	}
 	roleIDs, err := r.loadRoleIDs(ctx, id)
 	if err != nil {
 		return nil, false, err
 	}
 	m.RoleIDs = roleIDs
-	return &m, true, nil
+	return m, true, nil
 }
 
 func (r *UserRepository) UpdateLastLogin(ctx context.Context, userID int64, lastLoginAt time.Time) error {
-	_, err := gorm.G[SysUser](r.db).Where("id = ?", userID).Update(ctx, "last_login_at", lastLoginAt)
+	_, err := gorm.G[SysUser](r.write(ctx)).Where("id = ?", userID).Update(ctx, "last_login_at", lastLoginAt)
 	return err
 }
 
+// ReplaceUserRoles 在同一事务内替换用户角色；空切片表示清空。
 func (r *UserRepository) ReplaceUserRoles(ctx context.Context, userID int64, roleIDs []int64) error {
+	db := r.write(ctx)
+	if _, err := gorm.G[SysUserRole](db).Where("user_id = ?", userID).Delete(ctx); err != nil {
+		return err
+	}
 	if len(roleIDs) == 0 {
 		return nil
 	}
@@ -152,11 +158,5 @@ func (r *UserRepository) ReplaceUserRoles(ctx context.Context, userID int64, rol
 	items := lo.Map(roleIDs, func(roleID int64, _ int) SysUserRole {
 		return SysUserRole{UserID: userID, RoleID: roleID}
 	})
-
-	return r.db.Transaction(func(tx *gorm.DB) error {
-		if _, err := gorm.G[SysUserRole](tx).Where("user_id = ?", userID).Delete(ctx); err != nil {
-			return err
-		}
-		return tx.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&items).Error
-	})
+	return db.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&items).Error
 }

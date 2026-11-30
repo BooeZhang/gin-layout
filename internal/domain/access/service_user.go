@@ -8,6 +8,7 @@ import (
 
 	"github.com/samber/lo"
 
+	infradb "gin-layout/internal/infra/db"
 	"gin-layout/internal/shared/common"
 	"gin-layout/internal/shared/page"
 	"gin-layout/internal/shared/policy"
@@ -18,6 +19,8 @@ import (
 type UserService struct {
 	common.BaseService
 
+	tx *infradb.Runner
+
 	tokens      token.Manager
 	sysUserRepo UserStore
 	policy      policy.Manager
@@ -27,6 +30,7 @@ type UserService struct {
 
 type UserDeps struct {
 	Base   common.BaseService
+	Tx     *infradb.Runner
 	Tokens token.Manager
 	Users  UserStore
 	Policy policy.Manager
@@ -37,6 +41,7 @@ type UserDeps struct {
 func NewUserService(deps UserDeps) *UserService {
 	return &UserService{
 		BaseService: deps.Base,
+		tx:          deps.Tx,
 		tokens:      deps.Tokens,
 		sysUserRepo: deps.Users,
 		policy:      deps.Policy,
@@ -69,7 +74,9 @@ func (s *UserService) Login(ctx context.Context, req LoginReq) (*LoginRes, error
 		return nil, fmt.Errorf("issue token (userID=%d): %w", u.ID, err)
 	}
 
-	_ = s.sysUserRepo.UpdateLastLogin(ctx, u.ID, time.Now())
+	_ = s.tx.Run(ctx, func(ctx context.Context, _ infradb.Tx) error {
+		return s.sysUserRepo.UpdateLastLogin(ctx, u.ID, time.Now())
+	})
 
 	return &LoginRes{
 		AccessToken:  tokens.AccessToken,
@@ -168,18 +175,27 @@ func (s *UserService) Create(ctx context.Context, in CreateUserReq) (res CreateU
 		u.NickName = in.Account
 	}
 
-	if len(in.RoleIDs) > 0 {
-		if err := s.sysUserRepo.CreateWithRoles(ctx, u, in.RoleIDs); err != nil {
-			return res, err
+	var created SysUser
+	if err := s.tx.Run(ctx, func(ctx context.Context, _ infradb.Tx) error {
+		if err := s.sysUserRepo.Create(ctx, u); err != nil {
+			return err
 		}
-		if err := s.policy.SyncSysUserRolesByIDs(ctx, u.Account, in.RoleIDs); err != nil {
-			return res, fmt.Errorf("sync user roles (account=%s): %w", u.Account, err)
+		created = *u
+		if len(in.RoleIDs) > 0 {
+			return s.sysUserRepo.ReplaceUserRoles(ctx, u.ID, in.RoleIDs)
 		}
-	} else if err := s.sysUserRepo.Create(ctx, u); err != nil {
+		return nil
+	}); err != nil {
 		return res, err
 	}
 
-	return CreateUserRes{ID: u.ID}, nil
+	if len(in.RoleIDs) > 0 {
+		if err := s.policy.SyncSysUserRolesByIDs(ctx, created.Account, in.RoleIDs); err != nil {
+			return res, fmt.Errorf("sync user roles (account=%s): %w", created.Account, err)
+		}
+	}
+
+	return CreateUserRes{ID: created.ID}, nil
 }
 
 func (s *UserService) GetDetails(ctx context.Context) (res UserItem, err error) {
@@ -230,16 +246,21 @@ func (s *UserService) Update(ctx context.Context, in UpdateUserReq) (res UpdateU
 	if in.Enabled != nil {
 		current.Enabled = *in.Enabled
 	}
-	if len(in.RoleIDs) > 0 {
-		if err := s.sysUserRepo.UpdateWithRoles(ctx, current, in.RoleIDs); err != nil {
-			return res, err
+	if err := s.tx.Run(ctx, func(ctx context.Context, _ infradb.Tx) error {
+		if err := s.sysUserRepo.Update(ctx, current); err != nil {
+			return err
 		}
+		if len(in.RoleIDs) > 0 {
+			return s.sysUserRepo.ReplaceUserRoles(ctx, current.ID, in.RoleIDs)
+		}
+		return nil
+	}); err != nil {
+		return res, err
+	}
+
+	if len(in.RoleIDs) > 0 {
 		if err := s.policy.SyncSysUserRolesByIDs(ctx, current.Account, in.RoleIDs); err != nil {
 			return res, fmt.Errorf("sync user roles (account=%s): %w", current.Account, err)
-		}
-	} else {
-		if err := s.sysUserRepo.Update(ctx, current); err != nil {
-			return res, err
 		}
 	}
 
@@ -261,7 +282,9 @@ func (s *UserService) Delete(ctx context.Context, id int64) error {
 		return ErrCannotDeleteAdmin
 	}
 
-	if err := s.sysUserRepo.Delete(ctx, id); err != nil {
+	if err := s.tx.Run(ctx, func(ctx context.Context, _ infradb.Tx) error {
+		return s.sysUserRepo.Delete(ctx, id)
+	}); err != nil {
 		return fmt.Errorf("DeleteUser (id=%d): %w", id, err)
 	}
 	return nil

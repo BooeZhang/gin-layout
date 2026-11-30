@@ -7,6 +7,7 @@ import (
 
 	"github.com/samber/lo"
 
+	infradb "gin-layout/internal/infra/db"
 	"gin-layout/internal/shared/common"
 	"gin-layout/internal/shared/page"
 	"gin-layout/internal/shared/policy"
@@ -14,6 +15,8 @@ import (
 
 type RoleService struct {
 	common.BaseService
+
+	tx *infradb.Runner
 
 	repo     RoleStore
 	users    *UserRepository
@@ -23,6 +26,7 @@ type RoleService struct {
 
 type RoleDeps struct {
 	Base   common.BaseService
+	Tx     *infradb.Runner
 	Repo   RoleStore
 	Users  *UserRepository
 	Menus  *MenuService
@@ -32,6 +36,7 @@ type RoleDeps struct {
 func NewRoleService(deps RoleDeps) *RoleService {
 	return &RoleService{
 		BaseService: deps.Base,
+		tx:          deps.Tx,
 		repo:        deps.Repo,
 		users:       deps.Users,
 		menus:       deps.Menus,
@@ -77,16 +82,27 @@ func (s *RoleService) Create(ctx context.Context, in CreateRoleReq) (res CreateR
 		Sort: in.Sort, Enabled: in.Enabled,
 	}
 
-	if in.PermissionIDs != nil {
-		if err := s.repo.CreateWithMenu(ctx, role, in.PermissionIDs); err != nil {
-			return res, err
-		}
-		if err := s.syncRoleMenus(ctx, role.ID, role.Code, in.PermissionIDs); err != nil {
-			return res, err
-		}
-	} else {
+	var completed []int64
+	if err := s.tx.Run(ctx, func(ctx context.Context, _ infradb.Tx) error {
 		if err := s.repo.Create(ctx, role); err != nil {
-			return res, fmt.Errorf("CreateRole (code=%s): %w", in.Code, err)
+			return err
+		}
+		if in.PermissionIDs != nil {
+			var err error
+			completed, err = s.menus.CompleteMenuIDsWithAncestors(ctx, in.PermissionIDs)
+			if err != nil {
+				return err
+			}
+			return s.repo.ReplaceRoleMenus(ctx, role.ID, completed)
+		}
+		return nil
+	}); err != nil {
+		return res, fmt.Errorf("CreateRole (code=%s): %w", in.Code, err)
+	}
+
+	if in.PermissionIDs != nil {
+		if err := s.syncRolePolicy(ctx, role.Code, completed); err != nil {
+			return res, err
 		}
 	}
 	return CreateRoleRes{ID: role.ID}, nil
@@ -143,15 +159,26 @@ func (s *RoleService) Update(ctx context.Context, in UpdateRoleReq) (res UpdateR
 		r.Enabled = *in.Enabled
 	}
 
-	if in.PermissionIDs != nil {
-		if err := s.repo.UpdateWithMenu(ctx, r, in.PermissionIDs); err != nil {
-			return res, err
-		}
-		if err := s.syncRoleMenus(ctx, r.ID, r.Code, in.PermissionIDs); err != nil {
-			return res, err
-		}
-	} else {
+	var completed []int64
+	if err := s.tx.Run(ctx, func(ctx context.Context, _ infradb.Tx) error {
 		if err := s.repo.Update(ctx, r); err != nil {
+			return err
+		}
+		if in.PermissionIDs != nil {
+			var err error
+			completed, err = s.menus.CompleteMenuIDsWithAncestors(ctx, in.PermissionIDs)
+			if err != nil {
+				return err
+			}
+			return s.repo.ReplaceRoleMenus(ctx, r.ID, completed)
+		}
+		return nil
+	}); err != nil {
+		return res, err
+	}
+
+	if in.PermissionIDs != nil {
+		if err := s.syncRolePolicy(ctx, r.Code, completed); err != nil {
 			return res, err
 		}
 	}
@@ -173,7 +200,9 @@ func (s *RoleService) Delete(ctx context.Context, id int64) error {
 		return ErrCannotDeleteAdminRole
 	}
 
-	if err := s.repo.DeleteWithRoleID(ctx, id); err != nil {
+	if err := s.tx.Run(ctx, func(ctx context.Context, _ infradb.Tx) error {
+		return s.repo.DeleteWithRoleID(ctx, id)
+	}); err != nil {
 		return fmt.Errorf("DeleteRole (id=%d): %w", id, err)
 	}
 	if err := s.policies.DeleteRole(ctx, role.Code); err != nil {
@@ -216,7 +245,9 @@ func (s *RoleService) UserAdd(ctx context.Context, in UserAddReq) (res UserAddRe
 	items := lo.Map(in.UserIDs, func(userID int64, _ int) SysUserRole {
 		return SysUserRole{UserID: userID, RoleID: in.RoleID}
 	})
-	if err := s.repo.RoleAddUser(ctx, items); err != nil {
+	if err := s.tx.Run(ctx, func(ctx context.Context, _ infradb.Tx) error {
+		return s.repo.RoleAddUser(ctx, items)
+	}); err != nil {
 		return res, fmt.Errorf("RoleAddUser (roleID=%d, userIDs=%v): %w", in.RoleID, in.UserIDs, err)
 	}
 
@@ -243,7 +274,9 @@ func (s *RoleService) UserRemove(ctx context.Context, in UserRemoveReq) (res Use
 		return res, nil
 	}
 
-	if err := s.repo.RoleRemoveUser(ctx, in.RoleID, in.UserIDs); err != nil {
+	if err := s.tx.Run(ctx, func(ctx context.Context, _ infradb.Tx) error {
+		return s.repo.RoleRemoveUser(ctx, in.RoleID, in.UserIDs)
+	}); err != nil {
 		return res, fmt.Errorf("RoleRemoveUser (roleID=%d, userIDs=%v): %w", in.RoleID, in.UserIDs, err)
 	}
 
@@ -265,14 +298,7 @@ func (s *RoleService) UserRemove(ctx context.Context, in UserRemoveReq) (res Use
 	return res, nil
 }
 
-func (s *RoleService) syncRoleMenus(ctx context.Context, roleID int64, roleCode string, menuIDs []int64) error {
-	completedMenuIDs, err := s.menus.CompleteMenuIDsWithAncestors(ctx, menuIDs)
-	if err != nil {
-		return err
-	}
-	if err := s.repo.ReplaceRoleMenus(ctx, roleID, completedMenuIDs); err != nil {
-		return err
-	}
+func (s *RoleService) syncRolePolicy(ctx context.Context, roleCode string, completedMenuIDs []int64) error {
 	objects, err := s.menus.FindPermissionObjectsByMenuIDs(ctx, completedMenuIDs)
 	if err != nil {
 		return err

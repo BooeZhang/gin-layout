@@ -2,7 +2,6 @@ package middleware
 
 import (
 	"gin-layout/internal/infra/log"
-
 	"gin-layout/internal/shared/policy"
 	"gin-layout/internal/shared/reqctx"
 	"gin-layout/internal/shared/token"
@@ -10,44 +9,39 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func RBAC(enforcer policy.Manager, permissions policy.PermissionResolver) gin.HandlerFunc {
+// Require 校验当前用户是否拥有指定权限码。
+// 权限码由路由声明，避免每次请求从菜单表做 URL → 权限码查表。
+func Require(enforcer policy.Manager, code string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if enforcer == nil {
 			_ = c.Error(token.ErrUnauthenticated)
+			c.Abort()
 			return
 		}
 
-		userAccount, ok := reqctx.CurrentUserFromContext(c.Request.Context())
+		user, ok := reqctx.CurrentUserFromContext(c.Request.Context())
 		if !ok {
 			_ = c.Error(token.ErrUnauthenticated)
+			c.Abort()
 			return
 		}
 
-		permissionCode, ok := "", false
-		if permissions != nil {
-			permissionCode, ok = permissions.ResolvePermissionCode(c.FullPath(), c.Request.Method)
-			if !ok {
-				permissionCode, ok = permissions.ResolvePermissionCode(c.Request.URL.Path, c.Request.Method)
-			}
-		}
-		if !ok {
-			permissionCode = c.Request.URL.Path
-		}
-
-		pass, err := enforcer.Enforce(userAccount.Account, permissionCode, "exec")
+		pass, err := enforcer.Enforce(user.Account, code, "exec")
 		if err != nil {
 			log.Ctx(c.Request.Context()).Error().Err(err).
-				Str("userAccount", userAccount.Account).
+				Str("userAccount", user.Account).
 				Str("url", c.Request.URL.Path).
 				Str("method", c.Request.Method).
-				Str("permissionCode", permissionCode).
+				Str("permissionCode", code).
 				Msg("enforcer.Enforce failed")
 			_ = c.Error(err)
+			c.Abort()
 			return
 		}
 
 		if !pass {
 			_ = c.Error(policy.ErrPermissionDenied)
+			c.Abort()
 			return
 		}
 
