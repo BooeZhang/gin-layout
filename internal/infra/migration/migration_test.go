@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"gin-layout/config"
+	"gin-layout/internal/bootstrap"
 	"gin-layout/internal/infra"
 )
 
@@ -22,7 +23,7 @@ func TestRunCreatesApplicationTables(t *testing.T) {
 		}
 	})
 
-	if err := Run(db); err != nil {
+	if err := Run(db, bootstrap.Models()...); err != nil {
 		t.Fatalf("run migration: %v", err)
 	}
 
