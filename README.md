@@ -357,6 +357,18 @@ format = "console"         # console 或 json
 stdout = true              # 也可配置 stderr / file
 ```
 
+### 模块配置
+
+模块自带配置结构体，从 `[modules.<name>]` 解码，不需要往全局 `Config` 添字段：
+
+```go
+type Config struct {
+    PageSize int `mapstructure:"pageSize"`
+}
+
+cfg, err := config.Module[Config](appCfg, "access")
+```
+
 ### CORS 配置
 
 ```toml

@@ -9,6 +9,7 @@ type Config struct {
 	Casbin      CasbinConfig      `mapstructure:"casbin"`
 	Log         LogConfig         `mapstructure:"log"`
 	Initializer InitializerConfig `mapstructure:"initializer"`
+	Modules     map[string]any    `mapstructure:"modules"`
 }
 
 // ServerConfig 服务器配置
