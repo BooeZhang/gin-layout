@@ -52,11 +52,6 @@ stderr = false
 #local_time = true
 
 
-[apidoc]
-title = "Gin Layout API"
-version = "1.0.0"
-description = "Gin Layout API 文档"
-
 [initializer]
 adminAccount = "admin"
 adminPassword = "admin123"

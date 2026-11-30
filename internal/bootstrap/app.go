@@ -2,7 +2,6 @@ package bootstrap
 
 import (
 	"context"
-	"fmt"
 	"gin-layout/internal/infra/log"
 	"time"
 
@@ -12,15 +11,12 @@ import (
 	"gin-layout/internal/domain/menu"
 	"gin-layout/internal/domain/role"
 	"gin-layout/internal/domain/sysuser"
-	"gin-layout/internal/http/apidoc"
 	"gin-layout/internal/http/router"
 	"gin-layout/internal/http/server"
 	"gin-layout/internal/infra"
 	"gin-layout/internal/shared/common"
 	"gin-layout/internal/shared/policy"
 	"gin-layout/internal/shared/token"
-
-	"github.com/gin-gonic/gin"
 )
 
 const blacklistCleanupInterval = 1 * time.Hour
@@ -118,30 +114,14 @@ func NewApp(cfg *config.Config) (*App, error) {
 		return nil, err
 	}
 
-	docRegistry := apidoc.NewRegistry()
-	adminRouter := newAdminRouter(services, policies, docRegistry)
-
-	// Publisher 在路由注册前创建，作为 Router 传入 NewServer。
-	// spec 惰性构建——路由注册完成后显式 Build() 以快速失败。
-	pub := apidoc.NewPublisher(cfg.APIDoc, docRegistry)
+	adminRouter := newAdminRouter(services, policies)
+	modules := registry(adminRouter)
 
 	httpServer := server.NewServer(server.Config{
 		Host: cfg.Server.Host,
 		Port: cfg.Server.Port,
 		Mode: cfg.Server.Mode,
-	}, adminRouter, pub)
-
-	// 路由注册后主动构建 spec，确保启动时即可发现错误。
-	if cfg.Server.Mode != gin.ReleaseMode {
-		if err := pub.Build(); err != nil {
-			log.Error().Err(err).Msg("build API documentation failed")
-			return nil, err
-		}
-		log.Info().Msg("API documentation configured")
-		log.Info().
-			Str("url", fmt.Sprintf("http://%s:%d%s", cfg.Server.Host, cfg.Server.Port, pub.UIPath())).
-			Msg("API docs (Redoc) available")
-	}
+	}, router.Adapter(mounterList(modules)...))
 
 	log.Info().Str("host", cfg.Server.Host).Int("port", cfg.Server.Port).Msg("server configured")
 
@@ -209,16 +189,15 @@ func newServices(deps serviceDeps, infra_ appInfra, repos appRepositories) appSe
 	}
 }
 
-func newAdminRouter(services appServices, policies policy.Manager, docRegistry *apidoc.Registry) *router.AdminRouter {
+func newAdminRouter(services appServices, policies policy.Manager) *router.AdminRouter {
 	return router.NewAdminRouter(router.AdminRouterConfig{
-		Health:      health.NewHandler(services.health),
-		User:        sysuser.NewHandler(services.users),
-		Role:        role.NewHandler(services.roles),
-		Menu:        menu.NewHandler(services.menus),
-		Tokens:      services.tokenManager,
-		Policy:      policies,
-		PermMap:     services.menus,
-		DocRegistry: docRegistry,
+		Health:  health.NewHandler(services.health),
+		User:    sysuser.NewHandler(services.users),
+		Role:    role.NewHandler(services.roles),
+		Menu:    menu.NewHandler(services.menus),
+		Tokens:  services.tokenManager,
+		Policy:  policies,
+		PermMap: services.menus,
 	})
 }
 

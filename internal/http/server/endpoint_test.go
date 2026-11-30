@@ -1,156 +1,95 @@
 package server
 
 import (
-	"reflect"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
 
-	"gin-layout/internal/http/apidoc"
+	"gin-layout/internal/shared/apperror"
 )
 
-func setupEngine() *gin.Engine {
+func newTestEngine() *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	return gin.New()
 }
 
-func TestRouteGroup_Protected(t *testing.T) {
-	engine := setupEngine()
-	reg := apidoc.NewRegistry()
-	routes := NewRoutes(engine, WithDocRegistry(reg))
-
-	v1 := routes.Group("/v1").Protected()
-	_ = v1.GET("/users", Query[struct{}, struct{}](func(c *gin.Context, req struct{}) (struct{}, error) {
-		return struct{}{}, nil
+func TestJSONBindsRequestAndWrapsResponse(t *testing.T) {
+	engine := newTestEngine()
+	engine.POST("/echo", JSON(func(_ *gin.Context, req struct {
+		Name string `json:"name"`
+	}) (map[string]string, error) {
+		return map[string]string{"name": req.Name}, nil
 	}))
 
-	records := reg.Items()
-	if len(records) != 1 {
-		t.Fatalf("expected 1 record, got %d", len(records))
-	}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/echo", strings.NewReader(`{"name":"alice"}`))
+	req.Header.Set("Content-Type", "application/json")
+	engine.ServeHTTP(rec, req)
 
-	rec := records[0]
-	if rec.GroupDoc.Visibility != apidoc.VisibilityProtected {
-		t.Errorf("expected group visibility protected, got %q", rec.GroupDoc.Visibility)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
 	}
-	if len(rec.GroupDoc.Security) != 1 || rec.GroupDoc.Security[0] != apidoc.BearerAuth {
-		t.Errorf("expected group security [bearer], got %v", rec.GroupDoc.Security)
+	if !strings.Contains(rec.Body.String(), `"alice"`) {
+		t.Fatalf("body = %s, want data.name=alice", rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), `"code":0`) {
+		t.Fatalf("body = %s, want unified response envelope", rec.Body.String())
 	}
 }
 
-func TestRouteGroup_Public(t *testing.T) {
-	engine := setupEngine()
-	reg := apidoc.NewRegistry()
-	routes := NewRoutes(engine, WithDocRegistry(reg))
-
-	v1 := routes.Group("/v1").Public()
-	_ = v1.GET("/health", Query[struct{}, struct{}](func(c *gin.Context, req struct{}) (struct{}, error) {
-		return struct{}{}, nil
-	}))
-
-	rec := reg.Items()[0]
-	if rec.GroupDoc.Visibility != apidoc.VisibilityPublic {
-		t.Errorf("expected group visibility public, got %q", rec.GroupDoc.Visibility)
-	}
-	if len(rec.GroupDoc.Security) != 0 {
-		t.Errorf("expected group security empty, got %v", rec.GroupDoc.Security)
-	}
-}
-
-func TestRouteGroup_Tag(t *testing.T) {
-	engine := setupEngine()
-	reg := apidoc.NewRegistry()
-	routes := NewRoutes(engine, WithDocRegistry(reg))
-
-	v1 := routes.Group("/v1").Tag("管理")
-	users := v1.Group("/users").Tag("用户")
-	_ = users.GET("", Query[struct{}, struct{}](func(c *gin.Context, req struct{}) (struct{}, error) {
-		return struct{}{}, nil
-	}))
-
-	rec := reg.Items()[0]
-	want := []string{"管理", "用户"}
-	if !reflect.DeepEqual(rec.GroupDoc.Tags, want) {
-		t.Errorf("expected tags %v, got %v", want, rec.GroupDoc.Tags)
-	}
-}
-
-func TestRouteGroup_CloneIsolation(t *testing.T) {
-	engine := setupEngine()
-	reg := apidoc.NewRegistry()
-	routes := NewRoutes(engine, WithDocRegistry(reg))
-
-	v1 := routes.Group("/v1").Protected().Tag("v1")
-	users := v1.Group("/users") // inherits v1 defaults
-	v1.Tag("extra")             // should not affect users
-
-	_ = users.GET("", Query[struct{}, struct{}](func(c *gin.Context, req struct{}) (struct{}, error) {
-		return struct{}{}, nil
-	}))
-
-	rec := reg.Items()[0]
-	if reflect.DeepEqual(rec.GroupDoc.Tags, []string{"v1", "extra"}) {
-		t.Errorf("users group should not inherit v1's later tag, got %v", rec.GroupDoc.Tags)
-	}
-	want := []string{"v1"}
-	if !reflect.DeepEqual(rec.GroupDoc.Tags, want) {
-		t.Errorf("expected tags %v, got %v", want, rec.GroupDoc.Tags)
-	}
-}
-
-func TestRoute_Protected(t *testing.T) {
-	engine := setupEngine()
-	reg := apidoc.NewRegistry()
-	routes := NewRoutes(engine, WithDocRegistry(reg))
-
-	_ = routes.Group("/api").Public().GET("/v1/users", Query[struct{}, struct{}](func(c *gin.Context, req struct{}) (struct{}, error) {
-		return struct{}{}, nil
-	})).Protected()
-
-	rec := reg.Items()[0]
-	if rec.RouteDoc.Visibility == nil || *rec.RouteDoc.Visibility != apidoc.VisibilityProtected {
-		t.Errorf("expected route visibility protected")
-	}
-	if len(rec.RouteDoc.Security) != 1 || rec.RouteDoc.Security[0] != apidoc.BearerAuth {
-		t.Errorf("expected route security [bearer], got %v", rec.RouteDoc.Security)
-	}
-}
-
-func TestRouteGroup_TagDoesNotShareBackingArray(t *testing.T) {
-	engine := setupEngine()
-	reg := apidoc.NewRegistry()
-	routes := NewRoutes(engine, WithDocRegistry(reg))
-
-	v1 := routes.Group("/v1").Tag("a")
-	_ = v1.GET("/items", Query[struct{}, struct{}](func(c *gin.Context, req struct{}) (struct{}, error) {
-		return struct{}{}, nil
-	}))
-
-	users := v1.Group("/users").Tag("b")
-	for range 10 {
-		users = users.Tag("x")
-	}
-	_ = users.GET("", Query[struct{}, struct{}](func(c *gin.Context, req struct{}) (struct{}, error) {
-		return struct{}{}, nil
-	}))
-
-	var v1Tags, usersTags []string
-	for _, rec := range reg.Items() {
-		if rec.Path == "/v1/items" {
-			v1Tags = rec.GroupDoc.Tags
-		} else if rec.Path == "/v1/users" {
-			usersTags = rec.GroupDoc.Tags
+func TestJSONMalformedBodyIsMappedToAppError(t *testing.T) {
+	engine := newTestEngine()
+	var gotErr error
+	engine.Use(func(c *gin.Context) {
+		c.Next()
+		if len(c.Errors) > 0 {
+			gotErr = c.Errors.Last().Err
 		}
-	}
+	})
+	engine.POST("/echo", JSON(func(_ *gin.Context, _ struct{}) (struct{}, error) {
+		return struct{}{}, nil
+	}))
 
-	if !reflect.DeepEqual(v1Tags, []string{"a"}) {
-		t.Errorf("parent tags corrupted: got %v", v1Tags)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/echo", strings.NewReader(`{`))
+	req.Header.Set("Content-Type", "application/json")
+	engine.ServeHTTP(rec, req)
+
+	if !errors.Is(gotErr, apperror.ErrMalformedBody) {
+		t.Fatalf("err = %v, want ErrMalformedBody", gotErr)
 	}
-	wantUsers := append([]string{"a", "b"}, make([]string, 10)...)
-	for i := 2; i < len(wantUsers); i++ {
-		wantUsers[i] = "x"
+}
+
+func TestQueryBindsQueryParams(t *testing.T) {
+	engine := newTestEngine()
+	engine.GET("/list", Query(func(_ *gin.Context, req struct {
+		Page int `form:"page"`
+	}) (int, error) {
+		return req.Page, nil
+	}))
+
+	rec := httptest.NewRecorder()
+	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/list?page=3", nil))
+
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"data":3`) {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 	}
-	if !reflect.DeepEqual(usersTags, wantUsers) {
-		t.Errorf("users tags unexpected: got %v", usersTags)
+}
+
+func TestGroupMountsRoutes(t *testing.T) {
+	engine := newTestEngine()
+	g := NewGroup(engine)
+	v1 := g.Group("/v1")
+	v1.GET("/ping", func(c *gin.Context) { c.String(http.StatusOK, "pong") })
+
+	rec := httptest.NewRecorder()
+	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/ping", nil))
+
+	if rec.Code != http.StatusOK || rec.Body.String() != "pong" {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 	}
 }

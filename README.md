@@ -1,6 +1,6 @@
 # gin-layout
 
-基于 **Gin 框架**的标准分层 Go 后端项目模板，提供开箱即用的 RBAC 权限管理、JWT 双令牌认证、多数据库 ORM 支持、结构化日志、以及完整的接口文档生成。
+基于 **Gin 框架**的标准分层 Go 后端项目模板，提供开箱即用的 RBAC 权限管理、JWT 双令牌认证、多数据库 ORM 支持、结构化日志。
 
 ## 📋 核心特性
 
@@ -38,8 +38,7 @@
 
 ### 文档与接口
 
-- **API 文档 (Redoc)** — 使用 Redoc 提供交互式 API 文档
-- **自动化文档生成** — 支持自定义 Schema 和接口分组
+- **路由即契约** — 路由集中在模块的 `Mount` 中声明，接口路径与中间件一目了然
 
 ## 🛠 技术栈
 
@@ -54,7 +53,6 @@
 | **日志**       | rs/zerolog                         | v1.33 | 结构化日志     |
 | **配置管理**   | spf13/viper                        | v1.21 | TOML 配置加载  |
 | **密码加密**   | golang.org/x/crypto                | -     | bcrypt 算法    |
-| **接口文档**   | swaggo/swag                        | v1.16 | API 文档生成   |
 | **工具库**     | samber/lo                          | -     | 函数式工具集   |
 | **类型转换**   | spf13/cast                         | v1.10 | 类型安全转换   |
 
@@ -140,15 +138,6 @@ gin-layout/
 │   │   ├── web/                         # 统一 HTTP 响应
 │   │   │   ├── response.go              # Response/OK/Error/DecodeError
 │   │   │   └── errors.go                # 错误解码
-│   │   └── apidoc/                      # API 文档生成模块
-│   │       ├── builder.go               # 文档构建器
-│   │       ├── config.go                # 文档配置
-│   │       ├── model.go                 # 文档数据模型
-│   │       ├── publisher.go             # Redoc 发布器
-│   │       ├── registry.go              # Schema 注册表
-│   │       ├── schema_builder.go        # Schema 构建器
-│   │       ├── swagger2_renderer.go     # OpenAPI/Swagger 2.0 渲染
-│   │       └── defaults.go              # 文档默认值
 │   │
 │   ├── bootstrap/                       # 应用启动与依赖注入
 │   │   ├── app.go                       # 应用初始化：logger → DB → Redis → repos → services → policies → initializer → router → server
@@ -261,7 +250,6 @@ make build
 
 #### 6. 访问服务
 
-- **API 文档**：http://localhost:8085/docs/
 - **健康检查**：http://localhost:8085/health
 - **默认登录**：admin / admin123
 
@@ -471,7 +459,7 @@ Database (GORM)
 2. 启动服务：加载配置、初始化日志并连接数据库和 Redis
 3. 创建数据访问层、安全组件和业务层
 4. 初始化默认超管和菜单权限
-5. 加载权限映射，注册路由并构建 API 文档
+5. 加载权限映射并注册路由
 6. 启动 HTTP 服务
 
 ## 🐛 常见问题

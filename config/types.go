@@ -11,7 +11,6 @@ type Config struct {
 	Casbin      CasbinConfig      `mapstructure:"casbin"`
 	Log         log.Config        `mapstructure:"log"`
 	Initializer InitializerConfig `mapstructure:"initializer"`
-	APIDoc      APIDocConfig      `mapstructure:"apidoc"`
 }
 
 // ServerConfig 服务器配置
@@ -75,17 +74,4 @@ type InitializerConfig struct {
 	AdminRoleName string `mapstructure:"adminRoleName"`
 	AdminRoleCode string `mapstructure:"adminRoleCode"`
 	MenuJSON      string `mapstructure:"MenuJSON"`
-}
-
-// APIDocConfig API 文档配置
-type APIDocConfig struct {
-	Enabled     bool   `mapstructure:"enabled"`
-	Strict      bool   `mapstructure:"strict"`
-	JSONPath    string `mapstructure:"jsonPath"`
-	UIPath      string `mapstructure:"uiPath"`
-	Title       string `mapstructure:"title"`
-	Version     string `mapstructure:"version"`
-	Description string `mapstructure:"description"`
-	Host        string `mapstructure:"host"`
-	BasePath    string `mapstructure:"basePath"`
 }
