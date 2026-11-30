@@ -1,4 +1,4 @@
-package role
+package access
 
 import (
 	"context"
@@ -8,7 +8,6 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"gin-layout/internal/domain/sysuser"
 	"gin-layout/internal/infra"
 	"gin-layout/internal/shared/page"
 )
@@ -18,7 +17,7 @@ type RoleRepository struct {
 	db *gorm.DB
 }
 
-func NewRepository(db *gorm.DB) *RoleRepository {
+func NewRoleRepository(db *gorm.DB) *RoleRepository {
 	return &RoleRepository{
 		db:             db,
 		CRUDRepository: infra.NewCRUDRepository[Role, int64](db),
@@ -99,7 +98,7 @@ func (r *RoleRepository) DeleteWithRoleID(ctx context.Context, roleID int64) err
 		if err := tx.Where("role_id = ?", roleID).Delete(&RoleMenu{}).Error; err != nil {
 			return err
 		}
-		if err := tx.Where("role_id = ?", roleID).Delete(&sysuser.SysUserRole{}).Error; err != nil {
+		if err := tx.Where("role_id = ?", roleID).Delete(&SysUserRole{}).Error; err != nil {
 			return err
 		}
 		return tx.Where("id = ?", roleID).Delete(&Role{}).Error
@@ -169,7 +168,7 @@ func (r *RoleRepository) ListAll(ctx context.Context) ([]Role, error) {
 	return gorm.G[Role](r.db).Where("enabled = ?", true).Order("sort ASC, id ASC").Find(ctx)
 }
 
-func (r *RoleRepository) RoleAddUser(ctx context.Context, data []sysuser.SysUserRole) error {
+func (r *RoleRepository) RoleAddUser(ctx context.Context, data []SysUserRole) error {
 	if len(data) == 0 {
 		return nil
 	}
@@ -180,7 +179,7 @@ func (r *RoleRepository) RoleRemoveUser(ctx context.Context, roleID int64, userI
 	if len(userIDs) == 0 {
 		return nil
 	}
-	return r.db.WithContext(ctx).Where("role_id = ? AND user_id IN ?", roleID, userIDs).Delete(&sysuser.SysUserRole{}).Error
+	return r.db.WithContext(ctx).Where("role_id = ? AND user_id IN ?", roleID, userIDs).Delete(&SysUserRole{}).Error
 }
 
 func (r *RoleRepository) ReplaceRoleMenus(ctx context.Context, roleID int64, menuIDs []int64) error {

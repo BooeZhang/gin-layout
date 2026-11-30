@@ -1,14 +1,12 @@
-package sysuser
+package access
 
 import (
 	"context"
 	"time"
-
-	"gin-layout/internal/domain/menu"
 )
 
 // Repository 查询接口
-type Repository interface {
+type UserStore interface {
 	Create(ctx context.Context, entity *SysUser) error
 	Update(ctx context.Context, entity *SysUser) error
 	Delete(ctx context.Context, id int64) error
@@ -28,7 +26,7 @@ type RoleFinder interface {
 }
 
 type MenuFinder interface {
-	ListEnabledByRoleIDs(ctx context.Context, roleIDs []int64) ([]menu.Menu, error)
-	ListAll(ctx context.Context) ([]menu.Menu, error)
-	ToMenuTree(rows []menu.Menu) []menu.MenuItem
+	ListEnabledByRoleIDs(ctx context.Context, roleIDs []int64) ([]Menu, error)
+	ListAll(ctx context.Context) ([]Menu, error)
+	ToMenuTree(rows []Menu) []MenuItem
 }

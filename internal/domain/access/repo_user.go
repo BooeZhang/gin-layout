@@ -1,4 +1,4 @@
-package sysuser
+package access
 
 import (
 	"context"
@@ -13,13 +13,13 @@ import (
 	"gin-layout/internal/shared/page"
 )
 
-type SysUserRepository struct {
+type UserRepository struct {
 	*infra.CRUDRepository[SysUser, int64]
 	db *gorm.DB
 }
 
-func NewRepository(db *gorm.DB) *SysUserRepository {
-	return &SysUserRepository{
+func NewUserRepository(db *gorm.DB) *UserRepository {
+	return &UserRepository{
 		db:             db,
 		CRUDRepository: infra.NewCRUDRepository[SysUser, int64](db),
 	}
@@ -34,7 +34,7 @@ type userListQuery struct {
 	Enabled  *bool
 }
 
-func (r *SysUserRepository) loadRoleIDs(ctx context.Context, userID int64) ([]int64, error) {
+func (r *UserRepository) loadRoleIDs(ctx context.Context, userID int64) ([]int64, error) {
 	var ids []int64
 	if err := r.db.WithContext(ctx).Model(&SysUserRole{}).Where("user_id = ?", userID).Pluck("role_id", &ids).Error; err != nil {
 		return nil, err
@@ -42,7 +42,7 @@ func (r *SysUserRepository) loadRoleIDs(ctx context.Context, userID int64) ([]in
 	return ids, nil
 }
 
-func (r *SysUserRepository) List(ctx context.Context, q userListQuery) ([]SysUser, int64, error) {
+func (r *UserRepository) List(ctx context.Context, q userListQuery) ([]SysUser, int64, error) {
 	var total int64
 	query := q.Normalize()
 
@@ -76,7 +76,7 @@ func (r *SysUserRepository) List(ctx context.Context, q userListQuery) ([]SysUse
 	return models, total, nil
 }
 
-func (r *SysUserRepository) FindByAccount(ctx context.Context, account string) (*SysUser, bool, error) {
+func (r *UserRepository) FindByAccount(ctx context.Context, account string) (*SysUser, bool, error) {
 	m, err := gorm.G[SysUser](r.db).Where("account = ?", account).First(ctx)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -88,7 +88,7 @@ func (r *SysUserRepository) FindByAccount(ctx context.Context, account string) (
 	return &m, true, nil
 }
 
-func (r *SysUserRepository) CreateWithRoles(ctx context.Context, u *SysUser, roleIDs []int64) error {
+func (r *UserRepository) CreateWithRoles(ctx context.Context, u *SysUser, roleIDs []int64) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := gorm.G[SysUser](tx).Create(ctx, u); err != nil {
 			return err
@@ -97,7 +97,7 @@ func (r *SysUserRepository) CreateWithRoles(ctx context.Context, u *SysUser, rol
 	})
 }
 
-func (r *SysUserRepository) UpdateWithRoles(ctx context.Context, u *SysUser, roleIDs []int64) error {
+func (r *UserRepository) UpdateWithRoles(ctx context.Context, u *SysUser, roleIDs []int64) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Save(u).Error; err != nil {
 			return err
@@ -106,7 +106,7 @@ func (r *SysUserRepository) UpdateWithRoles(ctx context.Context, u *SysUser, rol
 	})
 }
 
-func (r *SysUserRepository) replaceUserRoles(ctx context.Context, tx *gorm.DB, userID int64, roleIDs []int64) error {
+func (r *UserRepository) replaceUserRoles(ctx context.Context, tx *gorm.DB, userID int64, roleIDs []int64) error {
 	if _, err := gorm.G[SysUserRole](tx).Where("user_id = ?", userID).Delete(ctx); err != nil {
 		return err
 	}
@@ -123,7 +123,7 @@ func (r *SysUserRepository) replaceUserRoles(ctx context.Context, tx *gorm.DB, u
 	return nil
 }
 
-func (r *SysUserRepository) FindByIDWithRoles(ctx context.Context, id int64) (*SysUser, bool, error) {
+func (r *UserRepository) FindByIDWithRoles(ctx context.Context, id int64) (*SysUser, bool, error) {
 	var m SysUser
 	if err := r.db.WithContext(ctx).Where("id = ?", id).First(&m).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -139,12 +139,12 @@ func (r *SysUserRepository) FindByIDWithRoles(ctx context.Context, id int64) (*S
 	return &m, true, nil
 }
 
-func (r *SysUserRepository) UpdateLastLogin(ctx context.Context, userID int64, lastLoginAt time.Time) error {
+func (r *UserRepository) UpdateLastLogin(ctx context.Context, userID int64, lastLoginAt time.Time) error {
 	_, err := gorm.G[SysUser](r.db).Where("id = ?", userID).Update(ctx, "last_login_at", lastLoginAt)
 	return err
 }
 
-func (r *SysUserRepository) ReplaceUserRoles(ctx context.Context, userID int64, roleIDs []int64) error {
+func (r *UserRepository) ReplaceUserRoles(ctx context.Context, userID int64, roleIDs []int64) error {
 	if len(roleIDs) == 0 {
 		return nil
 	}

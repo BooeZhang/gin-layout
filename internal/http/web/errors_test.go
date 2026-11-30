@@ -6,9 +6,7 @@ import (
 	"net/http"
 	"testing"
 
-	"gin-layout/internal/domain/menu"
-	"gin-layout/internal/domain/role"
-	"gin-layout/internal/domain/sysuser"
+	"gin-layout/internal/domain/access"
 	"gin-layout/internal/shared/apperror"
 	"gin-layout/internal/shared/policy"
 	"gin-layout/internal/shared/token"
@@ -24,7 +22,7 @@ func TestDecodeError(t *testing.T) {
 	}{
 		{
 			name: "sysuser not found",
-			err:  sysuser.ErrUserNotFound,
+			err:  access.ErrUserNotFound,
 			want: ErrorDescriptor{HTTPStatus: http.StatusNotFound, Code: 40401, Message: "用户不存在"},
 		},
 		{
@@ -34,7 +32,7 @@ func TestDecodeError(t *testing.T) {
 		},
 		{
 			name: "role permission not found",
-			err:  role.ErrPermissionNotFound,
+			err:  access.ErrPermissionNotFound,
 			want: ErrorDescriptor{HTTPStatus: http.StatusNotFound, Code: 40404, Message: "权限不存在"},
 		},
 		{
@@ -91,24 +89,24 @@ func TestDecodeErrorDomainErrors(t *testing.T) {
 		err  error
 		want ErrorDescriptor
 	}{
-		{name: "invalid menu id", err: menu.ErrInvalidMenuID, want: ErrorDescriptor{HTTPStatus: http.StatusUnprocessableEntity, Code: 42212, Message: "无效的菜单 ID"}},
-		{name: "menu exists", err: menu.ErrMenuExists, want: ErrorDescriptor{HTTPStatus: http.StatusConflict, Code: 40906, Message: "菜单已存在"}},
-		{name: "menu not found", err: menu.ErrMenuNotFound, want: ErrorDescriptor{HTTPStatus: http.StatusNotFound, Code: 40402, Message: "菜单不存在"}},
-		{name: "invalid role id", err: role.ErrInvalidRoleID, want: ErrorDescriptor{HTTPStatus: http.StatusUnprocessableEntity, Code: 42211, Message: "无效的角色 ID"}},
-		{name: "role exists", err: role.ErrRoleExists, want: ErrorDescriptor{HTTPStatus: http.StatusConflict, Code: 40904, Message: "角色编码已存在"}},
-		{name: "role not found", err: role.ErrRoleNotFound, want: ErrorDescriptor{HTTPStatus: http.StatusNotFound, Code: 40403, Message: "角色不存在"}},
-		{name: "role permission not found", err: role.ErrPermissionNotFound, want: ErrorDescriptor{HTTPStatus: http.StatusNotFound, Code: 40404, Message: "权限不存在"}},
-		{name: "role disabled", err: role.ErrRoleDisabled, want: ErrorDescriptor{HTTPStatus: http.StatusForbidden, Code: 40303, Message: "角色已禁用"}},
-		{name: "cannot delete admin role", err: role.ErrCannotDeleteAdminRole, want: ErrorDescriptor{HTTPStatus: http.StatusConflict, Code: 40905, Message: "不允许删除管理员角色"}},
-		{name: "invalid account format", err: sysuser.ErrInvalidAccountFormat, want: ErrorDescriptor{HTTPStatus: http.StatusUnprocessableEntity, Code: 42201, Message: "用户名格式错"}},
-		{name: "invalid user id", err: sysuser.ErrInvalidUserID, want: ErrorDescriptor{HTTPStatus: http.StatusUnprocessableEntity, Code: 42210, Message: "无效的用户 ID"}},
-		{name: "weak password", err: sysuser.ErrWeakPassword, want: ErrorDescriptor{HTTPStatus: http.StatusUnprocessableEntity, Code: 42202, Message: "密码强度不足"}},
-		{name: "account exists", err: sysuser.ErrAccountExists, want: ErrorDescriptor{HTTPStatus: http.StatusConflict, Code: 40901, Message: "账号已存在"}},
-		{name: "user not found", err: sysuser.ErrUserNotFound, want: ErrorDescriptor{HTTPStatus: http.StatusNotFound, Code: 40401, Message: "用户不存在"}},
-		{name: "user disabled", err: sysuser.ErrUserDisabled, want: ErrorDescriptor{HTTPStatus: http.StatusForbidden, Code: 40302, Message: "用户已禁用"}},
-		{name: "cannot delete admin", err: sysuser.ErrCannotDeleteAdmin, want: ErrorDescriptor{HTTPStatus: http.StatusConflict, Code: 40902, Message: "不能删除超级管理员"}},
-		{name: "invalid credentials", err: sysuser.ErrInvalidCredentials, want: ErrorDescriptor{HTTPStatus: http.StatusUnauthorized, Code: 40107, Message: "用户名或密码错误"}},
-		{name: "password identical", err: sysuser.ErrPasswordIdentical, want: ErrorDescriptor{HTTPStatus: http.StatusUnprocessableEntity, Code: 42213, Message: "新密码不能与旧密码相同"}},
+		{name: "invalid menu id", err: access.ErrInvalidMenuID, want: ErrorDescriptor{HTTPStatus: http.StatusUnprocessableEntity, Code: 42212, Message: "无效的菜单 ID"}},
+		{name: "menu exists", err: access.ErrMenuExists, want: ErrorDescriptor{HTTPStatus: http.StatusConflict, Code: 40906, Message: "菜单已存在"}},
+		{name: "menu not found", err: access.ErrMenuNotFound, want: ErrorDescriptor{HTTPStatus: http.StatusNotFound, Code: 40402, Message: "菜单不存在"}},
+		{name: "invalid role id", err: access.ErrInvalidRoleID, want: ErrorDescriptor{HTTPStatus: http.StatusUnprocessableEntity, Code: 42211, Message: "无效的角色 ID"}},
+		{name: "role exists", err: access.ErrRoleExists, want: ErrorDescriptor{HTTPStatus: http.StatusConflict, Code: 40904, Message: "角色编码已存在"}},
+		{name: "role not found", err: access.ErrRoleNotFound, want: ErrorDescriptor{HTTPStatus: http.StatusNotFound, Code: 40403, Message: "角色不存在"}},
+		{name: "role permission not found", err: access.ErrPermissionNotFound, want: ErrorDescriptor{HTTPStatus: http.StatusNotFound, Code: 40404, Message: "权限不存在"}},
+		{name: "role disabled", err: access.ErrRoleDisabled, want: ErrorDescriptor{HTTPStatus: http.StatusForbidden, Code: 40303, Message: "角色已禁用"}},
+		{name: "cannot delete admin role", err: access.ErrCannotDeleteAdminRole, want: ErrorDescriptor{HTTPStatus: http.StatusConflict, Code: 40905, Message: "不允许删除管理员角色"}},
+		{name: "invalid account format", err: access.ErrInvalidAccountFormat, want: ErrorDescriptor{HTTPStatus: http.StatusUnprocessableEntity, Code: 42201, Message: "用户名格式错"}},
+		{name: "invalid user id", err: access.ErrInvalidUserID, want: ErrorDescriptor{HTTPStatus: http.StatusUnprocessableEntity, Code: 42210, Message: "无效的用户 ID"}},
+		{name: "weak password", err: access.ErrWeakPassword, want: ErrorDescriptor{HTTPStatus: http.StatusUnprocessableEntity, Code: 42202, Message: "密码强度不足"}},
+		{name: "account exists", err: access.ErrAccountExists, want: ErrorDescriptor{HTTPStatus: http.StatusConflict, Code: 40901, Message: "账号已存在"}},
+		{name: "user not found", err: access.ErrUserNotFound, want: ErrorDescriptor{HTTPStatus: http.StatusNotFound, Code: 40401, Message: "用户不存在"}},
+		{name: "user disabled", err: access.ErrUserDisabled, want: ErrorDescriptor{HTTPStatus: http.StatusForbidden, Code: 40302, Message: "用户已禁用"}},
+		{name: "cannot delete admin", err: access.ErrCannotDeleteAdmin, want: ErrorDescriptor{HTTPStatus: http.StatusConflict, Code: 40902, Message: "不能删除超级管理员"}},
+		{name: "invalid credentials", err: access.ErrInvalidCredentials, want: ErrorDescriptor{HTTPStatus: http.StatusUnauthorized, Code: 40107, Message: "用户名或密码错误"}},
+		{name: "password identical", err: access.ErrPasswordIdentical, want: ErrorDescriptor{HTTPStatus: http.StatusUnprocessableEntity, Code: 42213, Message: "新密码不能与旧密码相同"}},
 		{name: "invalid access token", err: token.ErrInvalidAccessToken, want: ErrorDescriptor{HTTPStatus: http.StatusUnauthorized, Code: 40101, Message: "访问令牌无效或缺失"}},
 		{name: "unauthenticated", err: token.ErrUnauthenticated, want: ErrorDescriptor{HTTPStatus: http.StatusUnauthorized, Code: 40102, Message: "未登录或登录已过期"}},
 		{name: "token invalid", err: token.ErrTokenInvalid, want: ErrorDescriptor{HTTPStatus: http.StatusUnauthorized, Code: 40103, Message: "令牌无效"}},

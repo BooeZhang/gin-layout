@@ -1,4 +1,4 @@
-package role
+package access
 
 import (
 	"github.com/gin-gonic/gin"
@@ -7,23 +7,23 @@ import (
 	"gin-layout/internal/shared/page"
 )
 
-type Handler struct {
-	svc *Service
+type RoleHandler struct {
+	svc *RoleService
 }
 
-func NewHandler(svc *Service) *Handler {
-	return &Handler{svc: svc}
+func NewRoleHandler(svc *RoleService) *RoleHandler {
+	return &RoleHandler{svc: svc}
 }
 
-func (h *Handler) List(c *gin.Context, req ListRoleReq) (page.Result[RoleItem], error) {
+func (h *RoleHandler) List(c *gin.Context, req ListRoleReq) (page.Result[RoleItem], error) {
 	return h.svc.List(c.Request.Context(), req)
 }
 
-func (h *Handler) Create(c *gin.Context, req CreateRoleReq) (CreateRoleRes, error) {
+func (h *RoleHandler) Create(c *gin.Context, req CreateRoleReq) (CreateRoleRes, error) {
 	return h.svc.Create(c.Request.Context(), req)
 }
 
-func (h *Handler) GetOne(c *gin.Context, _ struct{}) (*RoleItem, error) {
+func (h *RoleHandler) GetOne(c *gin.Context, _ struct{}) (*RoleItem, error) {
 	id := cast.ToInt64(c.Param("id"))
 	if id == 0 {
 		return nil, ErrInvalidRoleID
@@ -31,7 +31,7 @@ func (h *Handler) GetOne(c *gin.Context, _ struct{}) (*RoleItem, error) {
 	return h.svc.GetOne(c.Request.Context(), id)
 }
 
-func (h *Handler) Update(c *gin.Context, req UpdateRoleReq) (UpdateRoleRes, error) {
+func (h *RoleHandler) Update(c *gin.Context, req UpdateRoleReq) (UpdateRoleRes, error) {
 	id := cast.ToInt64(c.Param("id"))
 	if id == 0 {
 		return UpdateRoleRes{}, ErrInvalidRoleID
@@ -40,7 +40,7 @@ func (h *Handler) Update(c *gin.Context, req UpdateRoleReq) (UpdateRoleRes, erro
 	return h.svc.Update(c.Request.Context(), req)
 }
 
-func (h *Handler) Delete(c *gin.Context, _ struct{}) (struct{}, error) {
+func (h *RoleHandler) Delete(c *gin.Context, _ struct{}) (struct{}, error) {
 	id := cast.ToInt64(c.Param("id"))
 	if id == 0 {
 		return struct{}{}, ErrInvalidRoleID
@@ -48,11 +48,11 @@ func (h *Handler) Delete(c *gin.Context, _ struct{}) (struct{}, error) {
 	return struct{}{}, h.svc.Delete(c.Request.Context(), id)
 }
 
-func (h *Handler) GetAll(c *gin.Context, _ struct{}) ([]RoleItem, error) {
+func (h *RoleHandler) GetAll(c *gin.Context, _ struct{}) ([]RoleItem, error) {
 	return h.svc.GetAll(c.Request.Context())
 }
 
-func (h *Handler) UserAdd(c *gin.Context, req UserAddReq) (UserAddRes, error) {
+func (h *RoleHandler) UserAdd(c *gin.Context, req UserAddReq) (UserAddRes, error) {
 	roleID := cast.ToInt64(c.Param("id"))
 	if roleID == 0 {
 		return UserAddRes{}, ErrInvalidRoleID
@@ -61,7 +61,7 @@ func (h *Handler) UserAdd(c *gin.Context, req UserAddReq) (UserAddRes, error) {
 	return h.svc.UserAdd(c.Request.Context(), req)
 }
 
-func (h *Handler) UserRemove(c *gin.Context, req UserRemoveReq) (UserRemoveRes, error) {
+func (h *RoleHandler) UserRemove(c *gin.Context, req UserRemoveReq) (UserRemoveRes, error) {
 	roleID := cast.ToInt64(c.Param("id"))
 	if roleID == 0 {
 		return UserRemoveRes{}, ErrInvalidRoleID

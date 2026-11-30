@@ -1,4 +1,4 @@
-package role
+package access
 
 import "gin-layout/internal/shared/apperror"
 

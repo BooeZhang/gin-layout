@@ -1,4 +1,4 @@
-package sysuser
+package access
 
 import (
 	"context"
@@ -8,7 +8,6 @@ import (
 
 	"github.com/samber/lo"
 
-	"gin-layout/internal/domain/menu"
 	"gin-layout/internal/shared/common"
 	"gin-layout/internal/shared/page"
 	"gin-layout/internal/shared/policy"
@@ -16,27 +15,27 @@ import (
 	"gin-layout/internal/shared/token"
 )
 
-type Service struct {
+type UserService struct {
 	common.BaseService
 
 	tokens      token.Manager
-	sysUserRepo Repository
+	sysUserRepo UserStore
 	policy      policy.Manager
 	roles       RoleFinder
 	menus       MenuFinder
 }
 
-type Deps struct {
+type UserDeps struct {
 	Base   common.BaseService
 	Tokens token.Manager
-	Users  Repository
+	Users  UserStore
 	Policy policy.Manager
 	Roles  RoleFinder
 	Menus  MenuFinder
 }
 
-func NewService(deps Deps) *Service {
-	return &Service{
+func NewUserService(deps UserDeps) *UserService {
+	return &UserService{
 		BaseService: deps.Base,
 		tokens:      deps.Tokens,
 		sysUserRepo: deps.Users,
@@ -46,7 +45,7 @@ func NewService(deps Deps) *Service {
 	}
 }
 
-func (s *Service) Login(ctx context.Context, req LoginReq) (*LoginRes, error) {
+func (s *UserService) Login(ctx context.Context, req LoginReq) (*LoginRes, error) {
 	log.Ctx(ctx).Debug().Any("input", req).Msg("login attempt")
 
 	u, found, err := s.sysUserRepo.FindByAccount(ctx, req.Account)
@@ -78,14 +77,14 @@ func (s *Service) Login(ctx context.Context, req LoginReq) (*LoginRes, error) {
 	}, nil
 }
 
-func (s *Service) Logout(ctx context.Context, _ LogoutReq) (*LogoutRes, error) {
+func (s *UserService) Logout(ctx context.Context, _ LogoutReq) (*LogoutRes, error) {
 	if _, err := s.tokens.RevokeCurrent(ctx); err != nil {
 		return nil, err
 	}
 	return &LogoutRes{}, nil
 }
 
-func (s *Service) RefreshToken(ctx context.Context, req RefreshTokenReq) (*RefreshTokenRes, error) {
+func (s *UserService) RefreshToken(ctx context.Context, req RefreshTokenReq) (*RefreshTokenRes, error) {
 	log.Ctx(ctx).Debug().Any("input", req).Msg("refresh token")
 
 	claims, err := s.tokens.Parse(req.RefreshToken)
@@ -119,7 +118,7 @@ func (s *Service) RefreshToken(ctx context.Context, req RefreshTokenReq) (*Refre
 	}, nil
 }
 
-func (s *Service) List(ctx context.Context, in ListUserReq) (res page.Result[UserItem], err error) {
+func (s *UserService) List(ctx context.Context, in ListUserReq) (res page.Result[UserItem], err error) {
 	log.Ctx(ctx).Debug().Any("input", in).Msg("user list")
 
 	q := userListQuery{
@@ -143,7 +142,7 @@ func (s *Service) List(ctx context.Context, in ListUserReq) (res page.Result[Use
 	return page.NewResult(items, total, q.Request.Page, q.Request.PageSize), nil
 }
 
-func (s *Service) Create(ctx context.Context, in CreateUserReq) (res CreateUserRes, err error) {
+func (s *UserService) Create(ctx context.Context, in CreateUserReq) (res CreateUserRes, err error) {
 	log.Ctx(ctx).Debug().Any("input", in).Msg("creating user")
 
 	existing, found, err := s.sysUserRepo.FindByAccount(ctx, in.Account)
@@ -183,7 +182,7 @@ func (s *Service) Create(ctx context.Context, in CreateUserReq) (res CreateUserR
 	return CreateUserRes{ID: u.ID}, nil
 }
 
-func (s *Service) GetDetails(ctx context.Context) (res UserItem, err error) {
+func (s *UserService) GetDetails(ctx context.Context) (res UserItem, err error) {
 	currUser, ok := reqctx.CurrentUserFromContext(ctx)
 	if !ok {
 		return res, token.ErrUnauthenticated
@@ -198,7 +197,7 @@ func (s *Service) GetDetails(ctx context.Context) (res UserItem, err error) {
 	return s.toUserItem(*user), nil
 }
 
-func (s *Service) Update(ctx context.Context, in UpdateUserReq) (res UpdateUserRes, err error) {
+func (s *UserService) Update(ctx context.Context, in UpdateUserReq) (res UpdateUserRes, err error) {
 	log.Ctx(ctx).Debug().Any("input", in).Msg("update user")
 
 	current, found, err := s.sysUserRepo.FindByID(ctx, in.UserID)
@@ -247,7 +246,7 @@ func (s *Service) Update(ctx context.Context, in UpdateUserReq) (res UpdateUserR
 	return res, nil
 }
 
-func (s *Service) Delete(ctx context.Context, id int64) error {
+func (s *UserService) Delete(ctx context.Context, id int64) error {
 	log.Ctx(ctx).Debug().Int64("id", id).Msg("deleting user")
 
 	u, found, err := s.sysUserRepo.FindByID(ctx, id)
@@ -268,7 +267,7 @@ func (s *Service) Delete(ctx context.Context, id int64) error {
 	return nil
 }
 
-func (s *Service) GetCurrentUserMenus(ctx context.Context) ([]menu.MenuItem, error) {
+func (s *UserService) GetCurrentUserMenus(ctx context.Context) ([]MenuItem, error) {
 	currUser, ok := reqctx.CurrentUserFromContext(ctx)
 	if !ok {
 		return nil, token.ErrUnauthenticated
@@ -287,7 +286,7 @@ func (s *Service) GetCurrentUserMenus(ctx context.Context) ([]menu.MenuItem, err
 		return nil, err
 	}
 	if len(roleIDs) == 0 {
-		return []menu.MenuItem{}, nil
+		return []MenuItem{}, nil
 	}
 
 	rows, err := s.menus.ListEnabledByRoleIDs(ctx, roleIDs)
@@ -297,7 +296,7 @@ func (s *Service) GetCurrentUserMenus(ctx context.Context) ([]menu.MenuItem, err
 	return s.menus.ToMenuTree(rows), nil
 }
 
-func (s *Service) toUserItem(u SysUser) UserItem {
+func (s *UserService) toUserItem(u SysUser) UserItem {
 	return UserItem{
 		ID:          u.ID,
 		Account:     u.Account,
@@ -309,8 +308,8 @@ func (s *Service) toUserItem(u SysUser) UserItem {
 		LastLoginAt: u.LastLoginAt,
 		CreatedAt:   u.CreatedAt,
 		UpdatedAt:   u.UpdatedAt,
-		Roles: lo.Map(u.RoleIDs, func(roleID int64, _ int) RoleItem {
-			return RoleItem{ID: roleID}
+		Roles: lo.Map(u.RoleIDs, func(roleID int64, _ int) RoleBrief {
+			return RoleBrief{ID: roleID}
 		}),
 	}
 }

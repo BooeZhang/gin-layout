@@ -1,10 +1,8 @@
 package router
 
 import (
+	"gin-layout/internal/domain/access"
 	"gin-layout/internal/domain/health"
-	"gin-layout/internal/domain/menu"
-	"gin-layout/internal/domain/role"
-	"gin-layout/internal/domain/sysuser"
 	mw "gin-layout/internal/http/middleware"
 	"gin-layout/internal/http/server"
 	"gin-layout/internal/shared/policy"
@@ -14,9 +12,9 @@ import (
 // AdminRouter 注册所有 API 路由。
 type AdminRouter struct {
 	healthH *health.Handler
-	userH   *sysuser.Handler
-	roleH   *role.Handler
-	menuH   *menu.Handler
+	userH   *access.UserHandler
+	roleH   *access.RoleHandler
+	menuH   *access.MenuHandler
 	tokens  token.Manager
 	policy  policy.Manager
 	permMap policy.PermissionResolver
@@ -25,9 +23,9 @@ type AdminRouter struct {
 // AdminRouterConfig 保存 AdminRouter 的依赖项。
 type AdminRouterConfig struct {
 	Health  *health.Handler
-	User    *sysuser.Handler
-	Role    *role.Handler
-	Menu    *menu.Handler
+	User    *access.UserHandler
+	Role    *access.RoleHandler
+	Menu    *access.MenuHandler
 	Tokens  token.Manager
 	Policy  policy.Manager
 	PermMap policy.PermissionResolver

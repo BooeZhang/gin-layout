@@ -1,4 +1,4 @@
-package menu
+package access
 
 import (
 	"context"
@@ -15,7 +15,7 @@ type MenuRepository struct {
 	db *gorm.DB
 }
 
-func NewRepository(db *gorm.DB) *MenuRepository {
+func NewMenuRepository(db *gorm.DB) *MenuRepository {
 	return &MenuRepository{
 		db:             db,
 		CRUDRepository: infra.NewCRUDRepository[Menu, int64](db),

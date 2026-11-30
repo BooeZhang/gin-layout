@@ -1,4 +1,4 @@
-package role
+package access
 
 import (
 	"context"
@@ -7,41 +7,39 @@ import (
 
 	"github.com/samber/lo"
 
-	"gin-layout/internal/domain/menu"
-	"gin-layout/internal/domain/sysuser"
 	"gin-layout/internal/shared/common"
 	"gin-layout/internal/shared/page"
 	"gin-layout/internal/shared/policy"
 )
 
-type Service struct {
+type RoleService struct {
 	common.BaseService
 
-	repo      Repository
-	userQuery UserFinder
-	menus     MenuService
-	policies  policy.Manager
+	repo     RoleStore
+	users    *UserRepository
+	menus    *MenuService
+	policies policy.Manager
 }
 
-type Deps struct {
+type RoleDeps struct {
 	Base   common.BaseService
-	Repo   Repository
-	Users  UserFinder
-	Menus  MenuService
+	Repo   RoleStore
+	Users  *UserRepository
+	Menus  *MenuService
 	Policy policy.Manager
 }
 
-func NewService(deps Deps) *Service {
-	return &Service{
+func NewRoleService(deps RoleDeps) *RoleService {
+	return &RoleService{
 		BaseService: deps.Base,
 		repo:        deps.Repo,
-		userQuery:   deps.Users,
+		users:       deps.Users,
 		menus:       deps.Menus,
 		policies:    deps.Policy,
 	}
 }
 
-func (s *Service) List(ctx context.Context, in ListRoleReq) (res page.Result[RoleItem], err error) {
+func (s *RoleService) List(ctx context.Context, in ListRoleReq) (res page.Result[RoleItem], err error) {
 	log.Ctx(ctx).Debug().Any("input", in).Msg("role list")
 
 	q := roleListQuery{
@@ -63,7 +61,7 @@ func (s *Service) List(ctx context.Context, in ListRoleReq) (res page.Result[Rol
 	return page.NewResult(items, total, q.Request.Page, q.Request.PageSize), nil
 }
 
-func (s *Service) Create(ctx context.Context, in CreateRoleReq) (res CreateRoleRes, err error) {
+func (s *RoleService) Create(ctx context.Context, in CreateRoleReq) (res CreateRoleRes, err error) {
 	log.Ctx(ctx).Debug().Any("input", in).Msg("creating role")
 
 	_, found, err := s.repo.FindByCode(ctx, in.Code)
@@ -94,7 +92,7 @@ func (s *Service) Create(ctx context.Context, in CreateRoleReq) (res CreateRoleR
 	return CreateRoleRes{ID: role.ID}, nil
 }
 
-func (s *Service) GetOne(ctx context.Context, id int64) (*RoleItem, error) {
+func (s *RoleService) GetOne(ctx context.Context, id int64) (*RoleItem, error) {
 	log.Ctx(ctx).Debug().Int64("id", id).Msg("getting role")
 
 	r, found, err := s.repo.FindByIDWithPerm(ctx, id)
@@ -116,12 +114,12 @@ func (s *Service) GetOne(ctx context.Context, id int64) (*RoleItem, error) {
 		if err != nil {
 			return nil, err
 		}
-		res.PermissionIDs = lo.Map(allMenu, func(item menu.Menu, _ int) int64 { return item.ID })
+		res.PermissionIDs = lo.Map(allMenu, func(item Menu, _ int) int64 { return item.ID })
 	}
 	return res, nil
 }
 
-func (s *Service) Update(ctx context.Context, in UpdateRoleReq) (res UpdateRoleRes, err error) {
+func (s *RoleService) Update(ctx context.Context, in UpdateRoleReq) (res UpdateRoleRes, err error) {
 	log.Ctx(ctx).Debug().Any("input", in).Msg("updating role")
 
 	r, found, err := s.repo.FindByID(ctx, in.RoleID)
@@ -160,7 +158,7 @@ func (s *Service) Update(ctx context.Context, in UpdateRoleReq) (res UpdateRoleR
 	return res, nil
 }
 
-func (s *Service) Delete(ctx context.Context, id int64) error {
+func (s *RoleService) Delete(ctx context.Context, id int64) error {
 	log.Ctx(ctx).Debug().Int64("roleID", id).Msg("deleting role")
 
 	role, found, err := s.repo.FindByID(ctx, id)
@@ -184,7 +182,7 @@ func (s *Service) Delete(ctx context.Context, id int64) error {
 	return nil
 }
 
-func (s *Service) GetAll(ctx context.Context) ([]RoleItem, error) {
+func (s *RoleService) GetAll(ctx context.Context) ([]RoleItem, error) {
 	roles, err := s.repo.ListAll(ctx)
 	if err != nil {
 		return nil, err
@@ -195,7 +193,7 @@ func (s *Service) GetAll(ctx context.Context) ([]RoleItem, error) {
 	return items, nil
 }
 
-func (s *Service) ListEnabledRoleIDsForUser(ctx context.Context, userID int64) ([]int64, error) {
+func (s *RoleService) ListEnabledRoleIDsForUser(ctx context.Context, userID int64) ([]int64, error) {
 	enabled := true
 	roles, err := s.repo.FindByUserIDs(ctx, []int64{userID}, &enabled)
 	if err != nil {
@@ -204,7 +202,7 @@ func (s *Service) ListEnabledRoleIDsForUser(ctx context.Context, userID int64) (
 	return lo.Map(roles, func(item Role, _ int) int64 { return item.ID }), nil
 }
 
-func (s *Service) UserAdd(ctx context.Context, in UserAddReq) (res UserAddRes, err error) {
+func (s *RoleService) UserAdd(ctx context.Context, in UserAddReq) (res UserAddRes, err error) {
 	log.Ctx(ctx).Debug().Ints64("userIDs", in.UserIDs).Int64("roleID", in.RoleID).Msg("adding role user")
 
 	role, found, err := s.repo.FindByID(ctx, in.RoleID)
@@ -215,14 +213,14 @@ func (s *Service) UserAdd(ctx context.Context, in UserAddReq) (res UserAddRes, e
 		return res, nil
 	}
 
-	items := lo.Map(in.UserIDs, func(userID int64, _ int) sysuser.SysUserRole {
-		return sysuser.SysUserRole{UserID: userID, RoleID: in.RoleID}
+	items := lo.Map(in.UserIDs, func(userID int64, _ int) SysUserRole {
+		return SysUserRole{UserID: userID, RoleID: in.RoleID}
 	})
 	if err := s.repo.RoleAddUser(ctx, items); err != nil {
 		return res, fmt.Errorf("RoleAddUser (roleID=%d, userIDs=%v): %w", in.RoleID, in.UserIDs, err)
 	}
 
-	users, err := s.userQuery.FindByIDs(ctx, in.UserIDs)
+	users, err := s.users.FindByIDs(ctx, in.UserIDs)
 	if err != nil {
 		return res, fmt.Errorf("FindUsers for RoleAdd (roleID=%d, userIDs=%v): %w", in.RoleID, in.UserIDs, err)
 	}
@@ -234,7 +232,7 @@ func (s *Service) UserAdd(ctx context.Context, in UserAddReq) (res UserAddRes, e
 	return res, nil
 }
 
-func (s *Service) UserRemove(ctx context.Context, in UserRemoveReq) (res UserRemoveRes, err error) {
+func (s *RoleService) UserRemove(ctx context.Context, in UserRemoveReq) (res UserRemoveRes, err error) {
 	log.Ctx(ctx).Debug().Ints64("userIDs", in.UserIDs).Int64("roleID", in.RoleID).Msg("removing role user")
 
 	role, found, err := s.repo.FindByID(ctx, in.RoleID)
@@ -249,7 +247,7 @@ func (s *Service) UserRemove(ctx context.Context, in UserRemoveReq) (res UserRem
 		return res, fmt.Errorf("RoleRemoveUser (roleID=%d, userIDs=%v): %w", in.RoleID, in.UserIDs, err)
 	}
 
-	users, err := s.userQuery.FindByIDs(ctx, in.UserIDs)
+	users, err := s.users.FindByIDs(ctx, in.UserIDs)
 	if err != nil {
 		return res, fmt.Errorf("FindUsers for RoleRemove (roleID=%d, userIDs=%v): %w", in.RoleID, in.UserIDs, err)
 	}
@@ -267,7 +265,7 @@ func (s *Service) UserRemove(ctx context.Context, in UserRemoveReq) (res UserRem
 	return res, nil
 }
 
-func (s *Service) syncRoleMenus(ctx context.Context, roleID int64, roleCode string, menuIDs []int64) error {
+func (s *RoleService) syncRoleMenus(ctx context.Context, roleID int64, roleCode string, menuIDs []int64) error {
 	completedMenuIDs, err := s.menus.CompleteMenuIDsWithAncestors(ctx, menuIDs)
 	if err != nil {
 		return err

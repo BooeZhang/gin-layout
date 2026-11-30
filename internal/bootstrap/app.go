@@ -6,10 +6,8 @@ import (
 
 	"gin-layout/config"
 	"gin-layout/internal/bootstrap/initializer"
+	"gin-layout/internal/domain/access"
 	"gin-layout/internal/domain/health"
-	"gin-layout/internal/domain/menu"
-	"gin-layout/internal/domain/role"
-	"gin-layout/internal/domain/sysuser"
 	"gin-layout/internal/http/router"
 	"gin-layout/internal/http/server"
 	"gin-layout/internal/infra"
@@ -39,9 +37,9 @@ func (i appInfra) Close() {
 }
 
 type appRepositories struct {
-	users *sysuser.SysUserRepository
-	roles *role.RoleRepository
-	menus *menu.MenuRepository
+	users *access.UserRepository
+	roles *access.RoleRepository
+	menus *access.MenuRepository
 }
 
 type serviceDeps struct {
@@ -52,9 +50,9 @@ type serviceDeps struct {
 
 type appServices struct {
 	health       *health.Service
-	users        *sysuser.Service
-	roles        *role.Service
-	menus        *menu.Service
+	users        *access.UserService
+	roles        *access.RoleService
+	menus        *access.MenuService
 	tokenManager token.Manager
 }
 
@@ -149,16 +147,16 @@ func newInfra(cfg *config.Config) (appInfra, error) {
 // 数据仓库初始化
 func newRepositories(db *infra.Database) appRepositories {
 	return appRepositories{
-		users: sysuser.NewRepository(db.DB),
-		roles: role.NewRepository(db.DB),
-		menus: menu.NewRepository(db.DB),
+		users: access.NewUserRepository(db.DB),
+		roles: access.NewRoleRepository(db.DB),
+		menus: access.NewMenuRepository(db.DB),
 	}
 }
 
 func newServices(deps serviceDeps, infra_ appInfra, repos appRepositories) appServices {
 	base := common.NewBaseService(deps.Cfg)
-	menuSvc := menu.NewService(menu.Deps{Base: base, Repo: repos.menus})
-	roleSvc := role.NewService(role.Deps{
+	menuSvc := access.NewMenuService(access.MenuDeps{Base: base, Repo: repos.menus})
+	roleSvc := access.NewRoleService(access.RoleDeps{
 		Base:   base,
 		Repo:   repos.roles,
 		Users:  repos.users,
@@ -168,7 +166,7 @@ func newServices(deps serviceDeps, infra_ appInfra, repos appRepositories) appSe
 
 	return appServices{
 		health: health.NewService(infra_.db, infra_.redis),
-		users: sysuser.NewService(sysuser.Deps{
+		users: access.NewUserService(access.UserDeps{
 			Base:   base,
 			Tokens: deps.Tokens,
 			Users:  repos.users,
@@ -185,9 +183,9 @@ func newServices(deps serviceDeps, infra_ appInfra, repos appRepositories) appSe
 func newAdminRouter(services appServices, policies policy.Manager) *router.AdminRouter {
 	return router.NewAdminRouter(router.AdminRouterConfig{
 		Health:  health.NewHandler(services.health),
-		User:    sysuser.NewHandler(services.users),
-		Role:    role.NewHandler(services.roles),
-		Menu:    menu.NewHandler(services.menus),
+		User:    access.NewUserHandler(services.users),
+		Role:    access.NewRoleHandler(services.roles),
+		Menu:    access.NewMenuHandler(services.menus),
 		Tokens:  services.tokenManager,
 		Policy:  policies,
 		PermMap: services.menus,

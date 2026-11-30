@@ -1,10 +1,10 @@
-package menu
+package access
 
 import (
 	"context"
 )
 
-type Repository interface {
+type MenuStore interface {
 	Create(ctx context.Context, m *Menu) error
 	Update(ctx context.Context, m *Menu) error
 	Delete(ctx context.Context, id int64) error

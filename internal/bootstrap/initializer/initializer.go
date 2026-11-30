@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"gin-layout/internal/domain/menu"
 	"gin-layout/internal/infra/log"
 	"os"
 	"strings"
@@ -14,53 +13,52 @@ import (
 	"github.com/samber/lo"
 
 	"gin-layout/config"
-	"gin-layout/internal/domain/role"
-	"gin-layout/internal/domain/sysuser"
+	"gin-layout/internal/domain/access"
 	"gin-layout/internal/shared/policy"
 )
 
 type MenuDefinition struct {
-	ID         int64     `json:"id"`
-	ParentID   *int64    `json:"parentId"`
-	Name       string    `json:"name"`
-	Code       *string   `json:"code"`
-	MenuType   menu.Type `json:"type"`
-	Path       string    `json:"path"`
-	Redirect   string    `json:"redirect"`
-	Component  string    `json:"component"`
-	Icon       string    `json:"icon"`
-	ActiveMenu string    `json:"activeMenu"`
-	Link       string    `json:"link"`
-	Query      string    `json:"query"`
-	Remark     string    `json:"remark"`
-	Sort       int       `json:"sort"`
-	Level      int       `json:"level"`
-	Hidden     bool      `json:"hidden"`
-	Cache      bool      `json:"cache"`
-	Affix      bool      `json:"affix"`
-	Breadcrumb bool      `json:"breadcrumb"`
-	AlwaysShow bool      `json:"alwaysShow"`
-	External   bool      `json:"external"`
-	Iframe     bool      `json:"iframe"`
-	Enabled    bool      `json:"enabled"`
-	Method     string    `json:"method"`
-	APIPath    string    `json:"apiPath"`
-	PermCode   *string   `json:"permCode"`
+	ID         int64       `json:"id"`
+	ParentID   *int64      `json:"parentId"`
+	Name       string      `json:"name"`
+	Code       *string     `json:"code"`
+	MenuType   access.Type `json:"type"`
+	Path       string      `json:"path"`
+	Redirect   string      `json:"redirect"`
+	Component  string      `json:"component"`
+	Icon       string      `json:"icon"`
+	ActiveMenu string      `json:"activeMenu"`
+	Link       string      `json:"link"`
+	Query      string      `json:"query"`
+	Remark     string      `json:"remark"`
+	Sort       int         `json:"sort"`
+	Level      int         `json:"level"`
+	Hidden     bool        `json:"hidden"`
+	Cache      bool        `json:"cache"`
+	Affix      bool        `json:"affix"`
+	Breadcrumb bool        `json:"breadcrumb"`
+	AlwaysShow bool        `json:"alwaysShow"`
+	External   bool        `json:"external"`
+	Iframe     bool        `json:"iframe"`
+	Enabled    bool        `json:"enabled"`
+	Method     string      `json:"method"`
+	APIPath    string      `json:"apiPath"`
+	PermCode   *string     `json:"permCode"`
 }
 
 type Initializer struct {
 	cfg      *config.Config
-	userRepo *sysuser.SysUserRepository
-	roleRepo *role.RoleRepository
-	menuRepo *menu.MenuRepository
+	userRepo *access.UserRepository
+	roleRepo *access.RoleRepository
+	menuRepo *access.MenuRepository
 	policies policy.Manager
 }
 
 type Deps struct {
 	Cfg      *config.Config
-	Users    *sysuser.SysUserRepository
-	Roles    *role.RoleRepository
-	Menus    *menu.MenuRepository
+	Users    *access.UserRepository
+	Roles    *access.RoleRepository
+	Menus    *access.MenuRepository
 	Policies policy.Manager
 }
 
@@ -95,7 +93,7 @@ func (i *Initializer) initSuperAdmin(ctx context.Context) error {
 		return err
 	}
 	if !roleFound {
-		r = &role.Role{Name: roleName, Code: roleCode}
+		r = &access.Role{Name: roleName, Code: roleCode}
 		if err := i.roleRepo.Create(ctx, r); err != nil {
 			return err
 		}
@@ -110,7 +108,7 @@ func (i *Initializer) initSuperAdmin(ctx context.Context) error {
 		return err
 	}
 	if !userFound {
-		u = &sysuser.SysUser{
+		u = &access.SysUser{
 			Account:      account,
 			PasswordHash: password,
 			NickName:     "超级管理员",
@@ -151,8 +149,8 @@ func (i *Initializer) initMenu(ctx context.Context) error {
 		return nil
 	}
 
-	data := lo.Map(menus, func(m MenuDefinition, _ int) menu.Menu {
-		return menu.Menu{
+	data := lo.Map(menus, func(m MenuDefinition, _ int) access.Menu {
+		return access.Menu{
 			ID:         m.ID,
 			ParentID:   m.ParentID,
 			Name:       m.Name,

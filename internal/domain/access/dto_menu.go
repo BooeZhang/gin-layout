@@ -1,4 +1,4 @@
-package menu
+package access
 
 type CreateMenuReq struct {
 	ParentID   *int64  `json:"parent_id"`

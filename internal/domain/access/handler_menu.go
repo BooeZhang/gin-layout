@@ -1,27 +1,27 @@
-package menu
+package access
 
 import (
 	"github.com/gin-gonic/gin"
 	"github.com/spf13/cast"
 )
 
-type Handler struct {
-	svc *Service
+type MenuHandler struct {
+	svc *MenuService
 }
 
-func NewHandler(svc *Service) *Handler {
-	return &Handler{svc: svc}
+func NewMenuHandler(svc *MenuService) *MenuHandler {
+	return &MenuHandler{svc: svc}
 }
 
-func (h *Handler) List(c *gin.Context, _ struct{}) ([]MenuItem, error) {
+func (h *MenuHandler) List(c *gin.Context, _ struct{}) ([]MenuItem, error) {
 	return h.svc.List(c.Request.Context())
 }
 
-func (h *Handler) Create(c *gin.Context, req CreateMenuReq) (CreateMenuRes, error) {
+func (h *MenuHandler) Create(c *gin.Context, req CreateMenuReq) (CreateMenuRes, error) {
 	return h.svc.Create(c.Request.Context(), req)
 }
 
-func (h *Handler) GetOne(c *gin.Context, _ struct{}) (*MenuItem, error) {
+func (h *MenuHandler) GetOne(c *gin.Context, _ struct{}) (*MenuItem, error) {
 	id := cast.ToInt64(c.Param("id"))
 	if id == 0 {
 		return nil, ErrInvalidMenuID
@@ -29,7 +29,7 @@ func (h *Handler) GetOne(c *gin.Context, _ struct{}) (*MenuItem, error) {
 	return h.svc.GetOne(c.Request.Context(), id)
 }
 
-func (h *Handler) Update(c *gin.Context, req UpdateMenuReq) (UpdateMenuRes, error) {
+func (h *MenuHandler) Update(c *gin.Context, req UpdateMenuReq) (UpdateMenuRes, error) {
 	id := cast.ToInt64(c.Param("id"))
 	if id == 0 {
 		return UpdateMenuRes{}, ErrInvalidMenuID
@@ -38,7 +38,7 @@ func (h *Handler) Update(c *gin.Context, req UpdateMenuReq) (UpdateMenuRes, erro
 	return h.svc.Update(c.Request.Context(), req)
 }
 
-func (h *Handler) Delete(c *gin.Context, _ struct{}) (struct{}, error) {
+func (h *MenuHandler) Delete(c *gin.Context, _ struct{}) (struct{}, error) {
 	id := cast.ToInt64(c.Param("id"))
 	if id == 0 {
 		return struct{}{}, ErrInvalidMenuID

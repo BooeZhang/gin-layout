@@ -1,9 +1,7 @@
 package bootstrap
 
 import (
-	"gin-layout/internal/domain/menu"
-	"gin-layout/internal/domain/role"
-	"gin-layout/internal/domain/sysuser"
+	"gin-layout/internal/domain/access"
 	"gin-layout/internal/http/router"
 )
 
@@ -27,10 +25,10 @@ func mounterList(modules []Module) []router.Mounter {
 // Models 返回应用全部持久化模型，cmd/migrate 复用这份清单。
 func Models() []any {
 	return []any{
-		&sysuser.SysUser{},
-		&sysuser.SysUserRole{},
-		&role.Role{},
-		&role.RoleMenu{},
-		&menu.Menu{},
+		&access.SysUser{},
+		&access.SysUserRole{},
+		&access.Role{},
+		&access.RoleMenu{},
+		&access.Menu{},
 	}
 }

@@ -1,4 +1,4 @@
-package sysuser
+package access
 
 import (
 	"time"
@@ -53,20 +53,20 @@ type ListUserReq struct {
 }
 
 type UserItem struct {
-	ID          int64      `json:"id"`
-	Account     string     `json:"account"`
-	NickName    string     `json:"nickName"`
-	Email       string     `json:"email"`
-	Phone       string     `json:"phone"`
-	Avatar      string     `json:"avatar"`
-	Enabled     bool       `json:"enabled"`
-	LastLoginAt *time.Time `json:"last_login_at"`
-	CreatedAt   time.Time  `json:"created_at"`
-	UpdatedAt   time.Time  `json:"updated_at"`
-	Roles       []RoleItem `json:"roles,omitzero"`
+	ID          int64       `json:"id"`
+	Account     string      `json:"account"`
+	NickName    string      `json:"nickName"`
+	Email       string      `json:"email"`
+	Phone       string      `json:"phone"`
+	Avatar      string      `json:"avatar"`
+	Enabled     bool        `json:"enabled"`
+	LastLoginAt *time.Time  `json:"last_login_at"`
+	CreatedAt   time.Time   `json:"created_at"`
+	UpdatedAt   time.Time   `json:"updated_at"`
+	Roles       []RoleBrief `json:"roles,omitzero"`
 }
 
-type RoleItem struct {
+type RoleBrief struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
 	Code string `json:"code"`

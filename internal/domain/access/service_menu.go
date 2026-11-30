@@ -1,4 +1,4 @@
-package menu
+package access
 
 import (
 	"context"
@@ -10,21 +10,21 @@ import (
 	"gin-layout/internal/shared/common"
 )
 
-type Service struct {
+type MenuService struct {
 	common.BaseService
 
-	repo        Repository
+	repo        MenuStore
 	permMapMu   sync.RWMutex
 	permCodeMap map[string]string
 }
 
-type Deps struct {
+type MenuDeps struct {
 	Base common.BaseService
-	Repo Repository
+	Repo MenuStore
 }
 
-func NewService(deps Deps) *Service {
-	return &Service{
+func NewMenuService(deps MenuDeps) *MenuService {
+	return &MenuService{
 		BaseService: deps.Base,
 		repo:        deps.Repo,
 	}
@@ -34,7 +34,7 @@ func permissionMapKey(url, method string) string {
 	return strings.ToUpper(strings.TrimSpace(method)) + " " + strings.TrimSpace(url)
 }
 
-func (s *Service) LoadPermissionMap(ctx context.Context) error {
+func (s *MenuService) LoadPermissionMap(ctx context.Context) error {
 	permissions, err := s.repo.ListAll(ctx)
 	if err != nil {
 		return fmt.Errorf("LoadPermissionMap: %w", err)
@@ -53,14 +53,14 @@ func (s *Service) LoadPermissionMap(ctx context.Context) error {
 	return nil
 }
 
-func (s *Service) ResolvePermissionCode(url, method string) (string, bool) {
+func (s *MenuService) ResolvePermissionCode(url, method string) (string, bool) {
 	s.permMapMu.RLock()
 	defer s.permMapMu.RUnlock()
 	code, ok := s.permCodeMap[permissionMapKey(url, method)]
 	return code, ok
 }
 
-func (s *Service) List(ctx context.Context) ([]MenuItem, error) {
+func (s *MenuService) List(ctx context.Context) ([]MenuItem, error) {
 	log.Ctx(ctx).Debug().Msg("listing menus")
 	rows, err := s.repo.ListAll(ctx)
 	if err != nil {
@@ -69,7 +69,7 @@ func (s *Service) List(ctx context.Context) ([]MenuItem, error) {
 	return ToMenuTree(rows), nil
 }
 
-func (s *Service) ListAll(ctx context.Context) ([]Menu, error) {
+func (s *MenuService) ListAll(ctx context.Context) ([]Menu, error) {
 	rows, err := s.repo.ListAll(ctx)
 	if err != nil {
 		return nil, err
@@ -77,7 +77,7 @@ func (s *Service) ListAll(ctx context.Context) ([]Menu, error) {
 	return rows, nil
 }
 
-func (s *Service) Create(ctx context.Context, in CreateMenuReq) (res CreateMenuRes, err error) {
+func (s *MenuService) Create(ctx context.Context, in CreateMenuReq) (res CreateMenuRes, err error) {
 	log.Ctx(ctx).Debug().Any("input", in).Msg("creating menu")
 
 	existing, found, err := s.repo.FindByCode(ctx, *in.Code)
@@ -100,7 +100,7 @@ func (s *Service) Create(ctx context.Context, in CreateMenuReq) (res CreateMenuR
 	return CreateMenuRes{ID: m.ID}, nil
 }
 
-func (s *Service) GetOne(ctx context.Context, id int64) (*MenuItem, error) {
+func (s *MenuService) GetOne(ctx context.Context, id int64) (*MenuItem, error) {
 	m, found, err := s.repo.FindByID(ctx, id)
 	if err != nil {
 		return nil, err
@@ -111,7 +111,7 @@ func (s *Service) GetOne(ctx context.Context, id int64) (*MenuItem, error) {
 	return toMenuItem(m), nil
 }
 
-func (s *Service) Update(ctx context.Context, in UpdateMenuReq) (res UpdateMenuRes, err error) {
+func (s *MenuService) Update(ctx context.Context, in UpdateMenuReq) (res UpdateMenuRes, err error) {
 	log.Ctx(ctx).Debug().Any("input", in).Msg("updating menu")
 
 	m, found, err := s.repo.FindByID(ctx, in.MenuID)
@@ -132,7 +132,7 @@ func (s *Service) Update(ctx context.Context, in UpdateMenuReq) (res UpdateMenuR
 	return res, nil
 }
 
-func (s *Service) Delete(ctx context.Context, id int64) error {
+func (s *MenuService) Delete(ctx context.Context, id int64) error {
 	log.Ctx(ctx).Debug().Int64("menuID", id).Msg("deleting menu")
 	if err := s.repo.Delete(ctx, id); err != nil {
 		return fmt.Errorf("DeleteMenu (id=%d): %w", id, err)
@@ -143,7 +143,7 @@ func (s *Service) Delete(ctx context.Context, id int64) error {
 	return nil
 }
 
-func (s *Service) FindAllMenuIDs(ctx context.Context) ([]int64, error) {
+func (s *MenuService) FindAllMenuIDs(ctx context.Context) ([]int64, error) {
 	rows, err := s.repo.ListAll(ctx)
 	if err != nil {
 		return nil, err
@@ -155,7 +155,7 @@ func (s *Service) FindAllMenuIDs(ctx context.Context) ([]int64, error) {
 	return menuIDs, nil
 }
 
-func (s *Service) CompleteMenuIDsWithAncestors(ctx context.Context, menuIDs []int64) ([]int64, error) {
+func (s *MenuService) CompleteMenuIDsWithAncestors(ctx context.Context, menuIDs []int64) ([]int64, error) {
 	if len(menuIDs) == 0 {
 		return []int64{}, nil
 	}
@@ -190,7 +190,7 @@ func (s *Service) CompleteMenuIDsWithAncestors(ctx context.Context, menuIDs []in
 	return completed, nil
 }
 
-func (s *Service) FindPermissionObjectsByMenuIDs(ctx context.Context, menuIDs []int64) ([]string, error) {
+func (s *MenuService) FindPermissionObjectsByMenuIDs(ctx context.Context, menuIDs []int64) ([]string, error) {
 	if len(menuIDs) == 0 {
 		return []string{}, nil
 	}
@@ -219,7 +219,7 @@ func (s *Service) FindPermissionObjectsByMenuIDs(ctx context.Context, menuIDs []
 	return objects, nil
 }
 
-func (s *Service) ListEnabledByRoleIDs(ctx context.Context, roleIDs []int64) ([]Menu, error) {
+func (s *MenuService) ListEnabledByRoleIDs(ctx context.Context, roleIDs []int64) ([]Menu, error) {
 	if len(roleIDs) == 0 {
 		return []Menu{}, nil
 	}
@@ -227,10 +227,10 @@ func (s *Service) ListEnabledByRoleIDs(ctx context.Context, roleIDs []int64) ([]
 	return s.repo.FindMenusByRoleIDs(ctx, roleIDs, &enabled)
 }
 
-func (s *Service) FindByRoleIDs(ctx context.Context, roleIDs []int64, enabled *bool) ([]Menu, error) {
+func (s *MenuService) FindByRoleIDs(ctx context.Context, roleIDs []int64, enabled *bool) ([]Menu, error) {
 	return s.repo.FindMenusByRoleIDs(ctx, roleIDs, enabled)
 }
 
-func (s *Service) ToMenuTree(rows []Menu) []MenuItem {
+func (s *MenuService) ToMenuTree(rows []Menu) []MenuItem {
 	return ToMenuTree(rows)
 }

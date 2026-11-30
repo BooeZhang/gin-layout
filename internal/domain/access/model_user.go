@@ -1,4 +1,4 @@
-package sysuser
+package access
 
 import (
 	"errors"

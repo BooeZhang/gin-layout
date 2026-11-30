@@ -10,10 +10,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"gin-layout/internal/domain/access"
 	"gin-layout/internal/domain/health"
-	"gin-layout/internal/domain/menu"
-	"gin-layout/internal/domain/role"
-	"gin-layout/internal/domain/sysuser"
 )
 
 var updateGolden = flag.Bool("update", false, "update route golden file")
@@ -26,9 +24,9 @@ func TestRoutesGolden(t *testing.T) {
 
 	r := NewAdminRouter(AdminRouterConfig{
 		Health: health.NewHandler(nil),
-		User:   sysuser.NewHandler(nil),
-		Role:   role.NewHandler(nil),
-		Menu:   menu.NewHandler(nil),
+		User:   access.NewUserHandler(nil),
+		Role:   access.NewRoleHandler(nil),
+		Menu:   access.NewMenuHandler(nil),
 	})
 
 	engine := gin.New()
