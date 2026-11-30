@@ -169,10 +169,6 @@ func (s *Service) Create(ctx context.Context, in CreateUserReq) (res CreateUserR
 		u.NickName = in.Account
 	}
 
-	if err := s.sysUserRepo.Create(ctx, u); err != nil {
-		return res, err
-	}
-
 	if len(in.RoleIDs) > 0 {
 		if err := s.sysUserRepo.CreateWithRoles(ctx, u, in.RoleIDs); err != nil {
 			return res, err
@@ -180,6 +176,8 @@ func (s *Service) Create(ctx context.Context, in CreateUserReq) (res CreateUserR
 		if err := s.policy.SyncSysUserRolesByIDs(ctx, u.Account, in.RoleIDs); err != nil {
 			return res, fmt.Errorf("sync user roles (account=%s): %w", u.Account, err)
 		}
+	} else if err := s.sysUserRepo.Create(ctx, u); err != nil {
+		return res, err
 	}
 
 	return CreateUserRes{ID: u.ID}, nil

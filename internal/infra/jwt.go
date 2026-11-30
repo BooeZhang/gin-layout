@@ -26,8 +26,8 @@ type JWTIssuer struct {
 func NewJWTIssuer(cfg *config.JWTConfig) *JWTIssuer {
 	return &JWTIssuer{
 		secret:         []byte(cfg.Secret),
-		accessExpired:  time.Duration(cfg.AccessExpired) * time.Minute,
-		refreshExpired: time.Duration(cfg.RefreshExpired) * time.Minute,
+		accessExpired:  time.Duration(cfg.AccessExpired) * time.Second,
+		refreshExpired: time.Duration(cfg.RefreshExpired) * time.Second,
 	}
 }
 

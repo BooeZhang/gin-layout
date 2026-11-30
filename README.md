@@ -471,7 +471,7 @@ A: 修改 `etc/config.toml` 中的 `[database]` 配置，支持 mysql、postgres
 A: 使用 Refresh Token 调用 `/api/auth/refresh-token` 端点获取新的 Access Token
 
 **Q: 如何自定义业务错误码？**
-A: 在产生该判断的 feature 包中（如 `internal/domain/sysuser/errors.go`）用 `apperror.New(码, 文案)` 定义。先定 HTTP 状态，再在该状态段里取下一个空号；序号永不回收。最后把新错误加入 `internal/shared/apperror/codes_test.go` 的清单，测试会校验唯一性与状态段合法性。
+A: 在产生该判断的 feature 包中（如 `internal/domain/sysuser/errors.go`）用 `apperror.New(码, 文案)` 定义。先定 HTTP 状态，再在该状态段里取下一个空号；序号永不回收。`internal/shared/apperror/codes_test.go` 会自动扫描所有 `apperror.New` 调用，校验唯一性与状态段合法性，并输出当前码表。
 
 **Q: 生产环境怎么部署？**
 A:
