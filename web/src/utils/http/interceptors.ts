@@ -15,8 +15,11 @@ interface ApiErrorPayload extends Omit<Partial<ApiResult>, "code"> {
   [key: string]: unknown;
 }
 
-// 认证过期的code
-const AUTH_EXPIRED_CODES = [401, 4011, 4012, 4013, 4014, 4015, 4016];
+// 会触发静默刷新的错误码：访问令牌缺失/无效/过期、未登录。
+// 码段约定见后端 internal/shared/apperror。
+const AUTH_EXPIRED_CODES = [40101, 40102, 40103, 40105];
+// 服务端已判定会话失效（如令牌被吊销）：直接登出，不再尝试刷新。
+const AUTH_LOGOUT_CODES = [40106];
 let refreshTokenPromise: Promise<TokenPayload> | null = null;
 
 function normalizeTokenPayload(payload: TokenPayload): TokenPayload {
@@ -124,14 +127,22 @@ function isAuthExpiredCode(code: number | string | undefined): boolean {
   return AUTH_EXPIRED_CODES.includes(Number(code));
 }
 
+function isAuthLogoutCode(code: number | string | undefined): boolean {
+  return AUTH_LOGOUT_CODES.includes(Number(code));
+}
+
 async function tryRefreshAndReplay(
   axiosInstance: AxiosInstance | undefined,
   config: InternalAxiosRequestConfig | undefined,
   code: number | string | undefined,
 ) {
+  if (!axiosInstance || !config) {
+    return undefined;
+  }
+  if (isAuthLogoutCode(code)) {
+    return logoutAndReject();
+  }
   if (
-    !axiosInstance ||
-    !config ||
     !isAuthExpiredCode(code) ||
     config.authRetry ||
     config.skipAuthRefresh

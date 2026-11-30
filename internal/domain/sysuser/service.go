@@ -93,7 +93,7 @@ func (s *Service) RefreshToken(ctx context.Context, req RefreshTokenReq) (*Refre
 		return nil, err
 	}
 	if claims.Type != token.TypeRefresh {
-		return nil, token.ErrTokenInvalid
+		return nil, token.ErrInvalidRefreshToken
 	}
 
 	revoked, err := s.tokens.IsRevoked(ctx, req.RefreshToken)

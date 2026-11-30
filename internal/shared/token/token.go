@@ -16,13 +16,17 @@ const (
 	TypeRefresh = "refresh"
 )
 
+// 认证失败，供中间件和认证流程共用。后两位区分客户端动作：
+// 40105 过期 → 静默刷新；40103 无效 / 40106 已吊销 → 登出；
+// 40107（见 sysuser 包）密码错误 → 停在登录页。
 var (
-	ErrInvalidAccessToken = apperror.New(apperror.Unauthenticated, 50010, "无效访问令牌")
-	ErrUnauthenticated    = apperror.New(apperror.Unauthenticated, 50011, "未登录或非法访问")
-	ErrTokenInvalid       = apperror.New(apperror.Unauthenticated, 50012, "token 无效")
-	ErrTokenExpired       = apperror.New(apperror.Unauthenticated, 50060, "token 已过期")
-	ErrTokenNotActive     = apperror.New(apperror.Unauthenticated, 50070, "token 不是活跃状态")
-	ErrTokenRevoked       = apperror.New(apperror.Unauthenticated, 50061, "token 已失效")
+	ErrInvalidAccessToken  = apperror.New(40101, "访问令牌无效或缺失")
+	ErrUnauthenticated     = apperror.New(40102, "未登录或登录已过期")
+	ErrTokenInvalid        = apperror.New(40103, "令牌无效")
+	ErrInvalidRefreshToken = apperror.New(40104, "刷新令牌无效")
+	ErrTokenExpired        = apperror.New(40105, "令牌已过期")
+	ErrTokenRevoked        = apperror.New(40106, "令牌已失效")
+	ErrTokenNotActive      = apperror.New(40108, "令牌尚未生效")
 )
 
 type Pair struct {

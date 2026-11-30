@@ -7,13 +7,13 @@ import (
 )
 
 func TestErrorCarriesBusinessMetadata(t *testing.T) {
-	err := New(NotFound, 20000, "用户不存在")
+	err := New(40401, "用户不存在")
 
-	if got := err.Kind(); got != NotFound {
-		t.Fatalf("Kind() = %v, want %v", got, NotFound)
+	if got := err.Code(); got != 40401 {
+		t.Fatalf("Code() = %d, want %d", got, 40401)
 	}
-	if got := err.Code(); got != 20000 {
-		t.Fatalf("Code() = %d, want %d", got, 20000)
+	if got := err.Status(); got != 404 {
+		t.Fatalf("Status() = %d, want %d", got, 404)
 	}
 	if got := err.Message(); got != "用户不存在" {
 		t.Fatalf("Message() = %q, want %q", got, "用户不存在")
@@ -23,8 +23,29 @@ func TestErrorCarriesBusinessMetadata(t *testing.T) {
 	}
 }
 
+func TestStatusIsDerivedFromCode(t *testing.T) {
+	cases := []struct {
+		code   int
+		status int
+	}{
+		{40001, 400},
+		{40107, 401},
+		{40301, 403},
+		{40402, 404},
+		{40905, 409},
+		{42212, 422},
+		{50001, 500},
+	}
+
+	for _, tc := range cases {
+		if got := New(tc.code, "x").Status(); got != tc.status {
+			t.Errorf("New(%d).Status() = %d, want %d", tc.code, got, tc.status)
+		}
+	}
+}
+
 func TestErrorRemainsIdentifiableWhenWrapped(t *testing.T) {
-	target := New(Conflict, 20020, "账号已存在")
+	target := New(40901, "账号已存在")
 	err := fmt.Errorf("create user: %w", target)
 
 	if !errors.Is(err, target) {
@@ -37,13 +58,5 @@ func TestErrorRemainsIdentifiableWhenWrapped(t *testing.T) {
 	}
 	if got != target {
 		t.Fatal("errors.As returned a different error value")
-	}
-}
-
-func TestUnknownKindFallsBackToInternalServerError(t *testing.T) {
-	err := New(Unknown, 50002, "未知错误")
-
-	if got := err.Kind(); got != Unknown {
-		t.Fatalf("Kind() = %v, want %v", got, Unknown)
 	}
 }

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"fmt"
 	"net/http"
 	"reflect"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"gin-layout/internal/http/apidoc"
 	"gin-layout/internal/http/web"
+	"gin-layout/internal/shared/apperror"
 )
 
 // TypedHandler 是带类型请求和响应的 handler 签名。
@@ -19,7 +21,7 @@ func WrapJSON[Req, Res any](h TypedHandler[Req, Res]) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var req Req
 		if err := c.ShouldBindJSON(&req); err != nil {
-			_ = c.Error(err)
+			_ = c.Error(malformed(apperror.ErrMalformedBody, err))
 			return
 		}
 		res, err := h(c, req)
@@ -36,7 +38,7 @@ func WrapQuery[Req, Res any](h TypedHandler[Req, Res]) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var req Req
 		if err := c.ShouldBindQuery(&req); err != nil {
-			_ = c.Error(err)
+			_ = c.Error(malformed(apperror.ErrMalformedQuery, err))
 			return
 		}
 		res, err := h(c, req)
@@ -53,7 +55,7 @@ func WrapForm[Req, Res any](h TypedHandler[Req, Res]) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var req Req
 		if err := c.ShouldBind(&req); err != nil {
-			_ = c.Error(err)
+			_ = c.Error(malformed(apperror.ErrMalformedBody, err))
 			return
 		}
 		res, err := h(c, req)
@@ -71,15 +73,17 @@ func WrapForm[Req, Res any](h TypedHandler[Req, Res]) gin.HandlerFunc {
 func WrapAuto[Req, Res any](h TypedHandler[Req, Res]) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var req Req
-		var err error
+		var bindErr error
+		var code = apperror.ErrMalformedBody
 		switch c.Request.Method {
 		case http.MethodGet, http.MethodDelete:
-			err = c.ShouldBindQuery(&req)
+			code = apperror.ErrMalformedQuery
+			bindErr = c.ShouldBindQuery(&req)
 		default:
-			err = c.ShouldBindJSON(&req)
+			bindErr = c.ShouldBindJSON(&req)
 		}
-		if err != nil {
-			_ = c.Error(err)
+		if bindErr != nil {
+			_ = c.Error(malformed(code, bindErr))
 			return
 		}
 		res, err := h(c, req)
@@ -89,6 +93,11 @@ func WrapAuto[Req, Res any](h TypedHandler[Req, Res]) gin.HandlerFunc {
 		}
 		web.OK(c, res)
 	}
+}
+
+// malformed 把解析器/校验器错误归口为 400xx，同时保留原始 cause 供日志。
+func malformed(code *apperror.Error, cause error) error {
+	return fmt.Errorf("%w: %v", code, cause)
 }
 
 // RouteHandler 是一个 gin 处理器，加上文档所需的类型元数据。

@@ -24,7 +24,7 @@
 
 ### 错误处理与日志
 
-- **业务错误体系** — 自定义 `DomainError` 类型（含业务码、HTTP 状态、消息），支持 `errors.Is` 判定
+- **业务错误体系** — 五位错误码（前三位即 HTTP 状态码），状态由码推导，`errors.Is/As` 可判定
 - **统一响应格式** — 所有 HTTP 响应统一为 `{code, message, data}` 结构
 - **结构化日志** — 基于 zerolog，支持控制台/JSON 格式、灵活的日志级别控制
 - **请求日志中间件** — 自动记录请求/响应信息，支持请求 ID 链路追踪
@@ -372,10 +372,12 @@ make vet
 
 ```json
 {
-  "code": 40001,
-  "message": "业务错误提示信息"
+  "code": 40401,
+  "message": "用户不存在"
 }
 ```
+
+错误码固定为五位：**前三位就是 HTTP 状态码**（`40401` → 404），后两位区分同一状态内的具体失败（如 `40105` 令牌过期需静默刷新，`40107` 密码错误应停在登录页）。状态与码不会各说各话；文案可以随时改，码的含义不可改。完整规则见 `internal/shared/apperror/error.go` 的包注释。
 
 ## 🔐 默认用户
 
@@ -481,7 +483,7 @@ A: 修改 `etc/config.toml` 中的 `[database]` 配置，支持 mysql、postgres
 A: 使用 Refresh Token 调用 `/api/auth/refresh-token` 端点获取新的 Access Token
 
 **Q: 如何自定义业务错误码？**
-A: 在对应 feature 包（如 `internal/domain/sysuser/errors.go`、`internal/domain/role/errors.go`）中定义错误，返回 `DomainError` 类型
+A: 在产生该判断的 feature 包中（如 `internal/domain/sysuser/errors.go`）用 `apperror.New(码, 文案)` 定义。先定 HTTP 状态，再在该状态段里取下一个空号；序号永不回收。最后把新错误加入 `internal/shared/apperror/codes_test.go` 的清单，测试会校验唯一性与状态段合法性。
 
 **Q: 生产环境怎么部署？**
 A:

@@ -1,35 +1,50 @@
+// Package apperror 定义与传输层解耦的业务错误。
+//
+// 只有一条规则：五位 code 就是全部契约。前三位是 HTTP 状态码（40401 → 404），
+// 后两位标识该状态内的具体失败。功能代码只选码、不单独选状态——两者永远一致。
+//
+// # 如何选状态码
+//
+// 状态码回答的是"一个只懂 HTTP、不懂我们业务的客户端现在该做什么"：
+//
+//	400  请求无法解析（缺字段、类型不符、JSON 损坏）——客户端 bug，上报
+//	401  凭证失败（缺失、过期、吊销、伪造、密码错误）——刷新令牌或重新登录
+//	403  身份成立，但主体或动作被禁止——提示无权限，保持登录态
+//	404  被寻址的资源不存在——显示空态
+//	409  合法请求与库中当前状态冲突——让用户改输入，绝不自动重试
+//	422  请求可解析，但字段或业务规则不满足——标出错误字段
+//	500  程序 bug 或依赖不可用——cause 只进日志，绝不返回
+//
+// 容易选错的边界：401 与 403 的分界是"认证是否成立"；409 与 422 的分界是
+// "结论是否依赖其他行"（晚一点重试会不会因为别人改了库而成功）；400 与 422 的
+// 分界是"判断依据在哪一层"——解析器发现的是 400，需要业务规则的是 422。
+//
+// # 后两位
+//
+// 区分同状态、不同客户端动作的失败。40105 过期 → 静默刷新；40103 无效 → 登出；
+// 40107 密码错误 → 停在登录页。只有一个"认证失败"码时，客户端只能一律登出，
+// 用户打错一个字就会被踢出当前页面。
+//
+// # 取号
+//
+//  1. 先定状态，再在该状态段里取下一个空号；序号永不回收（旧码可能还留在日志、
+//     告警和前端的常量里）。
+//  2. 错误放在产生该判断的知识所在模块，而不是数据行所在模块。用户表单里非法的
+//     role_ids 是 user 模块的 422xx，不是 role 模块的 404xx。
+//  3. 文案可随时改；码的含义不可改。含义变了就是新码，并与期待它的客户端同次发布。
+//  4. 码重复不是编译错误：codes_test.go 维护全部 sentinel 的清单，并检查唯一性与
+//     状态段合法性——新增错误时记得把码加进那份清单。
 package apperror
-
-// Kind 表示业务错误的应用层分类，web 层会据此转换响应状态。
-type Kind uint8
-
-const (
-	// Unknown 表示未指定分类，通常应按服务器内部错误处理。
-	Unknown Kind = iota
-	// InvalidInput 表示请求参数或输入值不合法。
-	InvalidInput
-	// NotFound 表示请求的资源不存在。
-	NotFound
-	// Conflict 表示请求与资源当前状态冲突，例如重复创建。
-	Conflict
-	// Unauthenticated 表示请求没有有效身份凭证。
-	Unauthenticated
-	// Forbidden 表示请求者已认证，但没有执行操作的权限。
-	Forbidden
-	// BusinessResult 表示业务流程已处理，但需要通过 HTTP 200 返回业务结果。
-	BusinessResult
-)
 
 // Error 是稳定的、与传输层解耦的业务错误。
 type Error struct {
-	kind    Kind
 	code    int
 	message string
 }
 
-// New 使用公开的应用元数据创建业务错误。
-func New(kind Kind, code int, message string) *Error {
-	return &Error{kind: kind, code: code, message: message}
+// New 创建业务错误。code 必须是五位：前三位为 HTTP 状态码。
+func New(code int, message string) *Error {
+	return &Error{code: code, message: message}
 }
 
 // Error 返回客户端可见的错误消息。
@@ -37,17 +52,24 @@ func (e *Error) Error() string {
 	return e.message
 }
 
-// Kind 返回业务错误的应用层分类。
-func (e *Error) Kind() Kind {
-	return e.kind
-}
-
-// Code 返回稳定的应用错误码。
+// Code 返回稳定的五位错误码。
 func (e *Error) Code() int {
 	return e.code
+}
+
+// Status 返回码前三位所表示的 HTTP 状态。
+func (e *Error) Status() int {
+	return e.code / 100
 }
 
 // Message 返回面向客户端的应用消息。
 func (e *Error) Message() string {
 	return e.message
 }
+
+// 传输层失败：不属于任何业务领域，任何业务代码运行之前就可能产生。
+var (
+	ErrMalformedBody  = New(40001, "请求体格式不正确")
+	ErrMalformedQuery = New(40002, "查询参数格式不正确")
+	ErrInternal       = New(50001, "internal server error")
+)

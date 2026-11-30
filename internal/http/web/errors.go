@@ -7,55 +7,33 @@ import (
 	"gin-layout/internal/shared/apperror"
 )
 
+// ErrorDescriptor 是应用错误到 HTTP 响应的唯一映射结果。
 type ErrorDescriptor struct {
 	HTTPStatus int
 	Code       int
 	Message    string
 }
 
-var (
-	successDescriptor   = ErrorDescriptor{HTTPStatus: http.StatusOK, Code: 0, Message: "success"}
-	internalServerError = ErrorDescriptor{
-		HTTPStatus: http.StatusInternalServerError,
-		Code:       50001,
-		Message:    "internal server error",
-	}
-)
-
 // DecodeError 将应用错误转换为统一的 Web 响应描述。
+// 状态码由错误码前三位推导，因此这里不存在"状态与码"的第二份映射表。
 func DecodeError(err error) ErrorDescriptor {
 	if err == nil {
-		return successDescriptor
+		return ErrorDescriptor{HTTPStatus: http.StatusOK, Code: 0, Message: "ok"}
 	}
 
 	var appErr *apperror.Error
 	if errors.As(err, &appErr) && appErr != nil {
 		return ErrorDescriptor{
-			HTTPStatus: httpStatusFor(appErr.Kind()),
+			HTTPStatus: appErr.Status(),
 			Code:       appErr.Code(),
 			Message:    appErr.Message(),
 		}
 	}
 
-	return internalServerError
-}
-
-// 将应用错误分类映射为 HTTP 状态码。
-func httpStatusFor(kind apperror.Kind) int {
-	switch kind {
-	case apperror.InvalidInput:
-		return http.StatusUnprocessableEntity
-	case apperror.NotFound:
-		return http.StatusNotFound
-	case apperror.Conflict:
-		return http.StatusConflict
-	case apperror.Unauthenticated:
-		return http.StatusUnauthorized
-	case apperror.Forbidden:
-		return http.StatusForbidden
-	case apperror.BusinessResult:
-		return http.StatusOK
-	default:
-		return http.StatusInternalServerError
+	// 非业务错误（数据库、网络等）：细节只进日志，响应保持不透明。
+	return ErrorDescriptor{
+		HTTPStatus: http.StatusInternalServerError,
+		Code:       apperror.ErrInternal.Code(),
+		Message:    apperror.ErrInternal.Message(),
 	}
 }
