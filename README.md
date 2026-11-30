@@ -8,7 +8,7 @@
 
 - **分层架构** — Handler → Service → Repository 三层模式，清晰的职责分离
 - **依赖注入** — bootstrap 模块手动管理依赖，无第三方 DI 框架，依赖关系一目了然
-- **按 feature 聚合** — sysuser/role/menu 各自拥有 DTO、错误和 GORM 模型；BaseService 只负责日志与管理员判定，CRUDRepository 只复用基础持久化算法，不承载领域业务
+- **按 feature 聚合** — `domain/access` 内聚用户、角色、菜单与权限；`domain` 是垂直切片，跨模块只依赖对方 `api/`，事务边界在 service，Repo 不自行开事务
 
 ### 身份认证与权限
 
@@ -79,85 +79,51 @@ gin-layout/
 │   └── casbin_model.conf                # Casbin RBAC 权限模型
 │
 ├── internal/                            # 核心业务代码（禁止外部导入）
-│   ├── domain/                          # 业务领域（最常修改）
-│   │   ├── sysuser/                     # 系统用户与认证
-│   │   │   ├── handler.go               # HTTP 处理器：登录、刷新令牌、登出、用户 CRUD
-│   │   │   ├── service.go               # 用户与认证业务逻辑
-│   │   │   ├── repo.go                  # 用户和关联表数据访问
-│   │   │   ├── user.go                  # 用户实体（GORM 模型）与密码行为
-│   │   │   ├── dto.go                   # DTO 定义
-│   │   │   ├── errors.go                # 用户/认证业务错误
-│   │   │   └── ports.go                 # 接口定义
-│   │   ├── role/                        # 角色管理
-│   │   │   ├── handler.go               # 角色 CRUD HTTP 接口
-│   │   │   ├── service.go               # 角色业务逻辑
-│   │   │   ├── repo.go                  # 角色数据访问
-│   │   │   ├── types.go                 # 角色实体与关联类型
-│   │   │   ├── dto.go                   # DTO 定义
-│   │   │   ├── errors.go                # 角色业务错误
-│   │   │   └── ports.go                 # 接口定义
-│   │   ├── menu/                        # 菜单管理（树形结构）
-│   │   │   ├── handler.go               # 菜单 CRUD HTTP 接口
-│   │   │   ├── service.go               # 菜单业务逻辑
-│   │   │   ├── repo.go                  # 菜单数据访问
-│   │   │   ├── types.go                 # 菜单实体与树形响应类型
-│   │   │   ├── helper.go                # 树形结构处理辅助函数
-│   │   │   ├── dto.go                   # DTO 定义
-│   │   │   ├── errors.go                # 菜单业务错误
-│   │   │   └── ports.go                 # 接口定义
-│   │   └── health/                      # 健康检查
-│   │       ├── handler.go               # /health 接口
-│   │       ├── service.go               # 健康检查逻辑
-│   │       └── ports.go                 # 接口定义
+│   ├── domain/                          # 业务模块（垂直切片）
+│   │   ├── access/                      # 用户 / 角色 / 菜单 / 权限（一个限界上下文）
+│   │   │   ├── model_*.go               # GORM 模型
+│   │   │   ├── repo_*.go                # 单表/单聚合访问，写操作必须传 Tx
+│   │   │   ├── service_*.go             # 业务规则与事务边界
+│   │   │   ├── handler_*.go             # HTTP 适配器
+│   │   │   ├── dto_*.go / errors_*.go   # 请求响应与业务错误
+│   │   │   ├── ports_*.go               # 模块内接口
+│   │   │   ├── perms.go                 # 路由权限码常量
+│   │   │   └── admin.go                 # 超管判定
+│   │   ├── health/                      # 健康检查
+│   │   └── _template/                   # make new-module 模板
 │   │
-│   ├── infra/                           # 基础设施层
+│   ├── infra/                           # 技术实现（禁止 import domain/http）
 │   │   ├── database.go                  # 数据库连接
-│   │   ├── crud.go                      # 基础 CRUDRepository 算法复用
-│   │   ├── jwt.go                       # JWT 令牌服务
-│   │   ├── logger.go                    # zerolog 日志初始化
-│   │   ├── policy.go                    # Casbin 权限策略管理
-│   │   ├── cache.go                     # Redis 缓存
-│   │   ├── token_blacklist.go           # 令牌黑名单实现
-│   │   └── migration/                   # 数据库表结构迁移
-│   │       └── migration.go             # 应用模型迁移清单
+│   │   ├── db/                          # 事务 Runner / Tx / OnCommit
+│   │   ├── cache.go                     # Redis
+│   │   ├── jwt.go                       # JWT 签发/解析
+│   │   ├── token/                       # Token Manager 实现
+│   │   ├── token_blacklist.go           # Redis TTL 令牌黑名单
+│   │   ├── policy.go                    # Casbin + 多副本刷新
+│   │   ├── log/                         # zerolog
+│   │   ├── dbtest/                      # 测试数据库夹具
+│   │   └── migration/                   # 迁移执行
 │   │
-│   ├── http/                            # HTTP 层
-│   │   ├── middleware/                  # Gin 中间件
-│   │   │   ├── auth.go                  # JWT 认证中间件
-│   │   │   ├── rbac.go                  # Casbin 权限检查中间件
-│   │   │   ├── cors.go                  # CORS 跨域中间件
-│   │   │   ├── error.go                 # 错误响应中间件
-│   │   │   ├── logger.go                # 请求日志中间件
-│   │   │   ├── recovery.go              # 恐慌恢复中间件
-│   │   │   └── request_id.go            # 请求 ID 链路追踪中间件
-│   │   ├── router/                      # 路由配置
-│   │   │   └── admin.go                 # 管理后台路由组
-│   │   ├── server/                      # HTTP 服务器
-│   │   │   ├── server.go                # HTTP 服务启动、优雅关闭
-│   │   │   └── endpoint.go              # TypedHandler 泛型包装器
-│   │   ├── web/                         # 统一 HTTP 响应
-│   │   │   ├── response.go              # Response/OK/Error/DecodeError
-│   │   │   └── errors.go                # 错误解码
+│   ├── http/                            # 通用 HTTP 传输（禁止 import domain，router 除外）
+│   │   ├── server/                      # 引擎 / Group / TypedHandler
+│   │   ├── middleware/                  # auth / require / cors / error / logger / recovery
+│   │   ├── router/                      # 组装层：模块 Mount 列表
+│   │   └── web/                         # 统一响应与错误解码
 │   │
-│   ├── bootstrap/                       # 应用启动与依赖注入
-│   │   ├── app.go                       # 应用初始化：logger → DB → Redis → repos → services → policies → initializer → router → server
-│   │   └── initializer/
-│   │       ├── initializer.go           # 默认超管和菜单权限初始化
-│   │       └── menu.json                # 默认菜单配置
+│   ├── arch/                            # 依赖边界测试（go list）
 │   │
-│   └── shared/                          # 共享词汇与契约
-│       ├── apperror/                    # 业务错误模型
-│       │   └── error.go                 # Kind/Error
-│       ├── common/                      # service 公共支撑
-│       │   └── base.go                  # 日志上下文与管理员判定
-│       ├── page/                        # 分页请求/响应（泛型）
-│       │   └── page.go                  # Request/Result 与分页常量
-│       ├── policy/                      # RBAC 权限接口
-│       │   └── policy.go                # Manager/PermissionResolver/ErrNotPermission
-│       ├── reqctx/                      # 请求上下文
-│       │   └── context.go               # CurrentUser/Token/请求 ID 存取
-│       └── token/                       # Token 领域接口
-│           └── token.go                 # Manager/Issuer/Claims/错误与 Bearer 解析
+│   ├── bootstrap/                       # 组合根
+│   │   ├── app.go                       # 初始化顺序与生命周期
+│   │   ├── module.go                    # Module 接口（Name/Models/Mount）
+│   │   ├── registry.go                  # 模块清单 + schema 清单
+│   │   └── initializer/                 # 超管与菜单播种
+│   │
+│   └── shared/                          # 契约，禁止依赖其他 internal 包
+│       ├── apperror/                    # 5 位错误码 + AST 校验
+│       ├── page/                        # 分页
+│       ├── policy/                      # RBAC 接口
+│       ├── reqctx/                      # 当前用户/令牌/RequestID
+│       └── token/                       # Token 契约
 │
 │
 ├── deploy/                              # 部署配置
@@ -172,11 +138,8 @@ gin-layout/
 │   ├── src/                             # 前端源代码
 │   └── public/                          # 公开资源
 │
-├── docs/                                # 文档和规划
-│   ├── superpowers/
-│   │   ├── plans/                       # 功能规划
-│   │   └── specs/                       # 技术方案
-│   └── README.md                        # 文档索引
+├── docs/                                # 架构决策与规划
+│   └── adr/                             # Architecture Decision Records
 │
 ├── go.mod                               # Go 模块定义
 ├── Makefile                             # 构建命令
@@ -189,7 +152,7 @@ gin-layout/
 
 - Go 1.26.3 或更高
 - MySQL 5.7+ 或 PostgreSQL 12+ 或 SQLite 3 或 SQL Server 2017+
-- Redis 6.0+（可选，用于缓存和令牌黑名单）
+- Redis 6.0+（必需：令牌黑名单与 RBAC 多副本刷新）
 - Node.js 18+ 和 pnpm（开发前端时）
 
 ### 本地开发
@@ -412,6 +375,8 @@ make dev            # 开发模式（直接运行）
 make migrate        # 执行数据库表结构迁移
 make test           # 运行测试
 make test-cover     # 生成覆盖率报告
+make check          # gofmt + vet + 全量测试（CI 门禁）
+make new-module name=order  # 生成新业务模块
 make clean          # 清理构建产物
 make lint           # 运行 golangci-lint
 make vet            # 运行 go vet
@@ -451,7 +416,7 @@ Database (GORM)
 
 > **shared 装"契约和词汇"，infra 装"契约的实现和带状态的技术组件"。**
 
-完整判断标准见 [docs/architecture/2026-09-10-shared-vs-infra-boundary.md](docs/architecture/2026-09-10-shared-vs-infra-boundary.md)。
+完整判断标准与依赖方向见 [docs/adr/0001-modular-monolith.md](docs/adr/0001-modular-monolith.md)。
 
 ### 迁移与启动顺序
 
@@ -471,7 +436,7 @@ A: 修改 `etc/config.toml` 中的 `[database]` 配置，支持 mysql、postgres
 A: 使用 Refresh Token 调用 `/api/auth/refresh-token` 端点获取新的 Access Token
 
 **Q: 如何自定义业务错误码？**
-A: 在产生该判断的 feature 包中（如 `internal/domain/sysuser/errors.go`）用 `apperror.New(码, 文案)` 定义。先定 HTTP 状态，再在该状态段里取下一个空号；序号永不回收。`internal/shared/apperror/codes_test.go` 会自动扫描所有 `apperror.New` 调用，校验唯一性与状态段合法性，并输出当前码表。
+A: 在产生该判断的模块中（如 `internal/domain/access/errors_user.go`）用 `apperror.New(码, 文案)` 定义。先定 HTTP 状态，再在该状态段里取下一个空号；序号永不回收。`internal/shared/apperror/codes_test.go` 会自动扫描所有 `apperror.New` 调用，校验唯一性与状态段合法性，并输出当前码表。
 
 **Q: 生产环境怎么部署？**
 A:

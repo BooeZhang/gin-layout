@@ -1,4 +1,4 @@
-.PHONY: build run dev migrate test test-cover clean docker docker-up docker-down mod tidy lint vet swag
+.PHONY: build run dev migrate test test-cover check clean docker docker-up docker-down mod tidy lint vet new-module help
 
 APP_NAME := gin-layout
 BUILD_DIR := ./bin
@@ -24,6 +24,15 @@ test:
 test-cover:
 	$(GO) test -coverprofile=coverage.out ./...
 	$(GO) tool cover -html=coverage.out -o coverage.html
+
+check:
+	@test -z "$$(gofmt -l cmd config internal)" || (echo "gofmt required:"; gofmt -l cmd config internal; exit 1)
+	$(GO) vet ./...
+	$(GO) test -race ./...
+
+new-module:
+	@test -n "$(name)" || (echo "usage: make new-module name=order" >&2; exit 1)
+	@./script/new_module.sh $(name)
 
 clean:
 	rm -rf $(BUILD_DIR)
@@ -53,9 +62,6 @@ lint:
 vet:
 	$(GO) vet ./...
 
-swag:
-	swag init -g cmd/server/main.go -o docs
-
 help:
 	@echo "Available targets:"
 	@echo "  build         - Build the application"
@@ -71,4 +77,5 @@ help:
 	@echo "  docker-down   - Stop Docker containers"
 	@echo "  lint          - Run linter"
 	@echo "  vet           - Run go vet"
-	@echo "  swag          - Generate Swagger docs"
+	@echo "  check         - Run gofmt/vet/tests (CI gate)"
+	@echo "  new-module    - Create a new domain module (name=foo)"

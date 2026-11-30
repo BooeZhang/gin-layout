@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"context"
 	"gin-layout/internal/infra/log"
+	"time"
 
 	"gin-layout/config"
 	"gin-layout/internal/bootstrap/initializer"
@@ -12,16 +13,18 @@ import (
 	"gin-layout/internal/http/server"
 	"gin-layout/internal/infra"
 	infradb "gin-layout/internal/infra/db"
+	"gin-layout/internal/infra/telemetry"
 	infratoken "gin-layout/internal/infra/token"
-	"gin-layout/internal/shared/common"
 	"gin-layout/internal/shared/policy"
 	"gin-layout/internal/shared/token"
 )
 
 type App struct {
-	HTTPServer *server.Server
-	DB         *infra.Database
-	Redis      *infra.RedisClient
+	HTTPServer        *server.Server
+	DB                *infra.Database
+	Redis             *infra.RedisClient
+	policies          *infra.CasbinManager
+	shutdownTelemetry func(context.Context) error
 }
 
 type appInfra struct {
@@ -65,6 +68,11 @@ func NewApp(cfg *config.Config) (*App, error) {
 	}
 	log.Info().Str("mode", cfg.Server.Mode).Msg("application starting")
 
+	shutdownTelemetry, err := telemetry.Setup(context.Background(), "gin-layout")
+	if err != nil {
+		return nil, err
+	}
+
 	appReady := false
 	var infra_ appInfra
 	defer func() {
@@ -79,7 +87,7 @@ func NewApp(cfg *config.Config) (*App, error) {
 	}
 
 	repos := newRepositories(infra_.db)
-	policies, err := infra.NewCasbinManager(infra_.db.DB, repos.roles, cfg.Casbin.ModelPath)
+	policies, err := infra.NewCasbinManager(infra_.db.DB, repos.roles, cfg.Casbin.ModelPath, infra_.redis.Client)
 	if err != nil {
 		log.Error().Err(err).Msg("init casbin policy manager failed")
 		return nil, err
@@ -119,7 +127,14 @@ func NewApp(cfg *config.Config) (*App, error) {
 	log.Info().Str("host", cfg.Server.Host).Int("port", cfg.Server.Port).Msg("server configured")
 
 	appReady = true
-	app := &App{HTTPServer: httpServer, DB: infra_.db, Redis: infra_.redis}
+	app := &App{
+		HTTPServer:        httpServer,
+		DB:                infra_.db,
+		Redis:             infra_.redis,
+		policies:          policies,
+		shutdownTelemetry: shutdownTelemetry,
+	}
+	policies.Start(context.Background())
 
 	return app, nil
 }
@@ -154,10 +169,14 @@ func newRepositories(db *infra.Database) appRepositories {
 }
 
 func newServices(deps serviceDeps, infra_ appInfra, repos appRepositories, txRunner *infradb.Runner) appServices {
-	base := common.NewBaseService(deps.Cfg)
-	menuSvc := access.NewMenuService(access.MenuDeps{Base: base, Tx: txRunner, Repo: repos.menus})
+	admin := access.AdminPolicy{
+		Account:  deps.Cfg.Initializer.AdminAccount,
+		RoleCode: deps.Cfg.Initializer.AdminRoleCode,
+	}
+	menuSvc := access.NewMenuService(access.MenuDeps{Admin: admin, Tx: txRunner, Repo: repos.menus})
 	roleSvc := access.NewRoleService(access.RoleDeps{
-		Base:   base,
+		Admin:  admin,
+		Tx:     txRunner,
 		Repo:   repos.roles,
 		Users:  repos.users,
 		Menus:  menuSvc,
@@ -167,7 +186,8 @@ func newServices(deps serviceDeps, infra_ appInfra, repos appRepositories, txRun
 	return appServices{
 		health: health.NewService(infra_.db, infra_.redis),
 		users: access.NewUserService(access.UserDeps{
-			Base:   base,
+			Admin:  admin,
+			Tx:     txRunner,
 			Tokens: deps.Tokens,
 			Users:  repos.users,
 			Policy: deps.Policies,
@@ -194,6 +214,14 @@ func newAdminRouter(services appServices, policies policy.Manager) *router.Admin
 func (app *App) Cleanup() {
 	log.Info().Msg("application shutting down")
 
+	if app.policies != nil {
+		app.policies.Close()
+	}
+	if app.shutdownTelemetry != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		_ = app.shutdownTelemetry(ctx)
+		cancel()
+	}
 	if app.DB != nil {
 		_ = app.DB.Close()
 	}

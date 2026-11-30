@@ -8,13 +8,12 @@ import (
 	"github.com/samber/lo"
 
 	infradb "gin-layout/internal/infra/db"
-	"gin-layout/internal/shared/common"
 	"gin-layout/internal/shared/page"
 	"gin-layout/internal/shared/policy"
 )
 
 type RoleService struct {
-	common.BaseService
+	AdminPolicy
 
 	tx *infradb.Runner
 
@@ -25,7 +24,7 @@ type RoleService struct {
 }
 
 type RoleDeps struct {
-	Base   common.BaseService
+	Admin  AdminPolicy
 	Tx     *infradb.Runner
 	Repo   RoleStore
 	Users  *UserRepository
@@ -35,7 +34,7 @@ type RoleDeps struct {
 
 func NewRoleService(deps RoleDeps) *RoleService {
 	return &RoleService{
-		BaseService: deps.Base,
+		AdminPolicy: deps.Admin,
 		tx:          deps.Tx,
 		repo:        deps.Repo,
 		users:       deps.Users,

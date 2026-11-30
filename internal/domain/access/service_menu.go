@@ -6,11 +6,10 @@ import (
 	"gin-layout/internal/infra/log"
 
 	infradb "gin-layout/internal/infra/db"
-	"gin-layout/internal/shared/common"
 )
 
 type MenuService struct {
-	common.BaseService
+	AdminPolicy
 
 	tx *infradb.Runner
 
@@ -18,14 +17,14 @@ type MenuService struct {
 }
 
 type MenuDeps struct {
-	Base common.BaseService
-	Tx   *infradb.Runner
-	Repo MenuStore
+	Admin AdminPolicy
+	Tx    *infradb.Runner
+	Repo  MenuStore
 }
 
 func NewMenuService(deps MenuDeps) *MenuService {
 	return &MenuService{
-		BaseService: deps.Base,
+		AdminPolicy: deps.Admin,
 		tx:          deps.Tx,
 		repo:        deps.Repo,
 	}

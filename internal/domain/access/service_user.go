@@ -9,7 +9,6 @@ import (
 	"github.com/samber/lo"
 
 	infradb "gin-layout/internal/infra/db"
-	"gin-layout/internal/shared/common"
 	"gin-layout/internal/shared/page"
 	"gin-layout/internal/shared/policy"
 	"gin-layout/internal/shared/reqctx"
@@ -17,7 +16,7 @@ import (
 )
 
 type UserService struct {
-	common.BaseService
+	AdminPolicy
 
 	tx *infradb.Runner
 
@@ -29,7 +28,7 @@ type UserService struct {
 }
 
 type UserDeps struct {
-	Base   common.BaseService
+	Admin  AdminPolicy
 	Tx     *infradb.Runner
 	Tokens token.Manager
 	Users  UserStore
@@ -40,7 +39,7 @@ type UserDeps struct {
 
 func NewUserService(deps UserDeps) *UserService {
 	return &UserService{
-		BaseService: deps.Base,
+		AdminPolicy: deps.Admin,
 		tx:          deps.Tx,
 		tokens:      deps.Tokens,
 		sysUserRepo: deps.Users,

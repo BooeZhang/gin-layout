@@ -35,6 +35,7 @@ func NewServer(cfg Config, routers ...Router) *Server {
 	gin.SetMode(cfg.Mode)
 	engine := gin.New()
 	engine.Use(middleware.RequestID())
+	engine.Use(middleware.Tracing("gin-layout"))
 	engine.Use(middleware.Recovery())
 	engine.Use(middleware.ErrorHandler())
 	engine.Use(middleware.RequestLogger())

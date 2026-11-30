@@ -7,8 +7,6 @@ import (
 	"github.com/spf13/viper"
 )
 
-var cfg *Config
-
 // Load 加载配置
 func Load(configFile string) (*Config, error) {
 	if configFile == "" {
@@ -25,7 +23,7 @@ func Load(configFile string) (*Config, error) {
 		return nil, fmt.Errorf("read config file failed: %w", err)
 	}
 
-	cfg = &Config{}
+	cfg := &Config{}
 	if err := viper.Unmarshal(cfg); err != nil {
 		return nil, fmt.Errorf("unmarshal config failed: %w", err)
 	}
@@ -37,9 +35,4 @@ func Load(configFile string) (*Config, error) {
 	cfg.Database.DSN = dsn
 
 	return cfg, nil
-}
-
-// GetConfig 获取配置
-func GetConfig() *Config {
-	return cfg
 }

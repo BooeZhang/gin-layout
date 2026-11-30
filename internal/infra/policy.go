@@ -3,11 +3,15 @@ package infra
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/casbin/casbin/v3"
 	gormadapter "github.com/casbin/gorm-adapter/v3"
+	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 )
+
+const rbacReloadChannel = "rbac:reload"
 
 type roleCodeFinder interface {
 	FindCodesByIDs(ctx context.Context, ids []int64) ([]string, error)
@@ -15,14 +19,17 @@ type roleCodeFinder interface {
 
 // CasbinManager 权限管理对象
 type CasbinManager struct {
-	db        *gorm.DB
-	roles     roleCodeFinder
-	modelPath string
-	enforcer  *casbin.TransactionalEnforcer
+	db          *gorm.DB
+	roles       roleCodeFinder
+	modelPath   string
+	enforcer    *casbin.TransactionalEnforcer
+	redisClient redis.UniversalClient
+	cancel      context.CancelFunc
+	done        chan struct{}
 }
 
 // NewCasbinManager 初始化一个权限管理对象
-func NewCasbinManager(db *gorm.DB, roles roleCodeFinder, modelPath string) (*CasbinManager, error) {
+func NewCasbinManager(db *gorm.DB, roles roleCodeFinder, modelPath string, redisClient redis.UniversalClient) (*CasbinManager, error) {
 	adapter, err := gormadapter.NewTransactionalAdapterByDB(db)
 	if err != nil {
 		return nil, fmt.Errorf("init casbin gorm adapter: %w", err)
@@ -34,10 +41,11 @@ func NewCasbinManager(db *gorm.DB, roles roleCodeFinder, modelPath string) (*Cas
 	}
 
 	c := &CasbinManager{
-		db:        db,
-		roles:     roles,
-		modelPath: modelPath,
-		enforcer:  enforcer,
+		db:          db,
+		roles:       roles,
+		modelPath:   modelPath,
+		enforcer:    enforcer,
+		redisClient: redisClient,
 	}
 
 	if err := c.enforcer.LoadPolicy(); err != nil {
@@ -51,6 +59,9 @@ func NewCasbinManager(db *gorm.DB, roles roleCodeFinder, modelPath string) (*Cas
 func (m *CasbinManager) SyncSysUserRoles(ctx context.Context, userAccount string, roleCodes []string) error {
 	if len(roleCodes) == 0 {
 		_, err := m.enforcer.DeleteRolesForUser(userAccount)
+		if err == nil {
+			m.publishReload(ctx)
+		}
 		return err
 	}
 
@@ -65,7 +76,9 @@ func (m *CasbinManager) SyncSysUserRoles(ctx context.Context, userAccount string
 
 		return nil
 	})
-
+	if err == nil {
+		m.publishReload(ctx)
+	}
 	return err
 }
 
@@ -101,6 +114,9 @@ func (m *CasbinManager) SyncRolePermissions(ctx context.Context, roleCode string
 		}
 		return nil
 	})
+	if err == nil {
+		m.publishReload(ctx)
+	}
 	return err
 }
 
@@ -109,7 +125,7 @@ func (m *CasbinManager) AddRoleToUser(ctx context.Context, userAccount string, r
 	if _, err := m.enforcer.AddRoleForUser(userAccount, roleCode); err != nil {
 		return fmt.Errorf("add role to user: %w", err)
 	}
-
+	m.publishReload(ctx)
 	return nil
 }
 
@@ -118,9 +134,63 @@ func (m *CasbinManager) DeleteRole(ctx context.Context, roleCode string) error {
 	if _, err := m.enforcer.DeleteRole(roleCode); err != nil {
 		return fmt.Errorf("delete role: %w", err)
 	}
+	m.publishReload(ctx)
 	return nil
 }
 
 func (m *CasbinManager) Enforce(subject, object, action string) (bool, error) {
 	return m.enforcer.Enforce(subject, object, action)
+}
+
+// Start 启动多副本策略刷新：订阅 Redis 通知，并每 30 秒对账一次。
+func (m *CasbinManager) Start(parent context.Context) {
+	if m.redisClient == nil || m.cancel != nil {
+		return
+	}
+	ctx, cancel := context.WithCancel(parent)
+	m.cancel = cancel
+	m.done = make(chan struct{})
+	go m.watch(ctx)
+}
+
+func (m *CasbinManager) watch(ctx context.Context) {
+	defer close(m.done)
+
+	sub := m.redisClient.Subscribe(ctx, rbacReloadChannel)
+	defer sub.Close()
+
+	messages := sub.Channel()
+	ticker := time.NewTicker(30 * time.Second)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			_ = m.enforcer.LoadPolicy()
+		case _, ok := <-messages:
+			if !ok {
+				return
+			}
+			_ = m.enforcer.LoadPolicy()
+		}
+	}
+}
+
+// Close 停止刷新协程。
+func (m *CasbinManager) Close() {
+	if m.cancel == nil {
+		return
+	}
+	m.cancel()
+	<-m.done
+	m.cancel = nil
+}
+
+func (m *CasbinManager) publishReload(ctx context.Context) {
+	if m.redisClient == nil {
+		return
+	}
+	_ = m.redisClient.Publish(ctx, rbacReloadChannel, "1").Err()
 }
