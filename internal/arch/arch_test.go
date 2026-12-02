@@ -13,13 +13,12 @@ type listedPackage struct {
 	Imports    []string
 }
 
-// TestDependencyDirection 用 go list 的输出守住模块化单体的硬边界。
+// TestDependencyDirection 用 go list 的输出守住模块化脚手架的依赖边界。
 func TestDependencyDirection(t *testing.T) {
 	root, err := filepath.Abs("../..")
 	if err != nil {
 		t.Fatalf("resolve repo root: %v", err)
 	}
-
 	cmd := exec.Command("go", "list", "-json", "./...")
 	cmd.Dir = root
 	out, err := cmd.Output()
@@ -44,34 +43,31 @@ func TestDependencyDirection(t *testing.T) {
 
 func assertAllowed(t *testing.T, from, to string) {
 	t.Helper()
+	const prefix = "gin-layout/internal/"
 
 	switch {
-	case strings.HasPrefix(from, "gin-layout/internal/shared/"):
-		if isInternal(to) && !strings.HasPrefix(to, "gin-layout/internal/shared/") {
-			t.Errorf("%s must not import outside shared, but imports %s", from, to)
+	case from == "gin-layout/config":
+		t.Errorf("config must not import internal packages, imports %s", to)
+	case strings.HasPrefix(from, prefix+"contract/"):
+		if isInternal(to) && !strings.HasPrefix(to, prefix+"contract/") {
+			t.Errorf("%s (contract) must only import contract, imports %s", from, to)
 		}
-	case strings.HasPrefix(from, "gin-layout/internal/infra/"):
-		if isInternal(to) && !strings.HasPrefix(to, "gin-layout/internal/shared/") &&
-			!strings.HasPrefix(to, "gin-layout/internal/infra") {
-			t.Errorf("%s (infra) may only import shared/infra, but imports %s", from, to)
+	case strings.HasPrefix(from, prefix+"platform/"):
+		if isInternal(to) && !strings.HasPrefix(to, prefix+"contract/") && !strings.HasPrefix(to, prefix+"platform/") {
+			t.Errorf("%s (platform) must not import %s", from, to)
 		}
-	case strings.HasPrefix(from, "gin-layout/internal/http/"):
-		if from == "gin-layout/internal/http/router" {
-			return // 组装层允许 import domain
+	case from == "gin-layout/internal/domain":
+		// 注册表允许聚合全部业务模块。
+	case strings.HasPrefix(from, prefix+"domain/"):
+		if isInternal(to) && !strings.HasPrefix(to, prefix+"contract/") {
+			t.Errorf("%s (domain) may only import contract, imports %s", from, to)
 		}
-		if isInternal(to) && strings.HasPrefix(to, "gin-layout/internal/domain/") {
-			t.Errorf("%s (http) must not import domain, but imports %s", from, to)
-		}
-	case strings.HasPrefix(from, "gin-layout/internal/domain/"):
-		if strings.HasPrefix(to, "gin-layout/internal/bootstrap") ||
-			strings.HasPrefix(to, "gin-layout/internal/http/router") {
-			t.Errorf("%s (domain) must not import assembly packages, but imports %s", from, to)
-		}
-		if other, ok := otherDomain(from, to); ok {
-			if !strings.HasSuffix(other, "/api") {
-				t.Errorf("%s may only import another domain's api package, but imports %s", from, to)
-			}
-		}
+	case strings.HasPrefix(from, prefix+"bootstrap"):
+		// 组合根允许 import 所有业务与框架包。
+	case strings.HasPrefix(from, "gin-layout/cmd/"):
+		// 入口允许 import bootstrap/domain/platform。
+	default:
+		// internal/arch 等测试包不做限制。
 	}
 }
 
@@ -79,31 +75,28 @@ func isInternal(path string) bool {
 	return strings.HasPrefix(path, "gin-layout/internal/")
 }
 
-// otherDomain 判断 from 是否在 import 另一个 domain 包。
-func otherDomain(from, to string) (string, bool) {
-	const prefix = "gin-layout/internal/domain/"
-	if !strings.HasPrefix(to, prefix) {
-		return "", false
+// TestDomainDoesNotImportGin 防止业务层重新绑定到具体 Web 框架。
+func TestDomainDoesNotImportGin(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatalf("resolve repo root: %v", err)
 	}
-	fromDomain, ok := domainSegment(from)
-	if !ok {
-		return "", false
+	cmd := exec.Command("go", "list", "-json", "./internal/domain/...")
+	cmd.Dir = root
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("go list domain: %v", err)
 	}
-	toDomain, ok := domainSegment(to)
-	if !ok || toDomain == fromDomain {
-		return "", false
+	dec := json.NewDecoder(strings.NewReader(string(out)))
+	for dec.More() {
+		var pkg listedPackage
+		if err := dec.Decode(&pkg); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		for _, imp := range pkg.Imports {
+			if imp == "github.com/gin-gonic/gin" {
+				t.Errorf("%s imports gin; use internal/contract/transport", pkg.ImportPath)
+			}
+		}
 	}
-	return toDomain, true
-}
-
-func domainSegment(path string) (string, bool) {
-	const prefix = "gin-layout/internal/domain/"
-	if !strings.HasPrefix(path, prefix) {
-		return "", false
-	}
-	rest := strings.TrimPrefix(path, prefix)
-	if rest == "" {
-		return "", false
-	}
-	return strings.SplitN(rest, "/", 2)[0], true
 }

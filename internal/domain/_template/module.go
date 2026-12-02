@@ -1,14 +1,11 @@
 package example
 
 import (
-	mw "gin-layout/internal/http/middleware"
-	"gin-layout/internal/http/server"
-	"gin-layout/internal/shared/policy"
-	"gin-layout/internal/shared/token"
-
 	"gorm.io/gorm"
 
-	infradb "gin-layout/internal/infra/db"
+	"gin-layout/internal/contract/migration"
+	"gin-layout/internal/contract/module"
+	"gin-layout/internal/contract/transport"
 )
 
 const (
@@ -16,35 +13,25 @@ const (
 	PermCreate = "example:create"
 )
 
-type Deps struct {
-	DB     *gorm.DB
-	Tx     *infradb.Runner
-	Tokens token.Manager
-	Policy policy.Manager
+var Definition = module.Definition{
+	Migrations: []migration.Step{
+		{ID: "example:0001", Up: func(db *gorm.DB) error { return db.AutoMigrate(&Item{}) }},
+	},
+	New: New,
 }
 
-type Module struct {
-	handler *Handler
-	tokens  token.Manager
-	policy  policy.Manager
-}
+type Module struct{ handler *Handler }
 
-func New(deps Deps) *Module {
+func New(deps module.Deps) (module.Module, error) {
 	repo := NewRepository(deps.DB)
-	svc := NewService(repo, deps.Tx)
-	return &Module{
-		handler: NewHandler(svc),
-		tokens:  deps.Tokens,
-		policy:  deps.Policy,
-	}
+	svc := NewService(repo)
+	return &Module{handler: NewHandler(svc)}, nil
 }
 
 func (m *Module) Name() string { return "example" }
 
-func (m *Module) Models() []any { return []any{&Item{}} }
-
-func (m *Module) Mount(root *server.Group) {
-	api := root.Group("/api/v1", mw.Auth(m.tokens))
-	api.GET("/examples", server.Query(m.handler.List), mw.Require(m.policy, PermList))
-	api.POST("/examples", server.JSON(m.handler.Create), mw.Require(m.policy, PermCreate))
+func (m *Module) Mount(root transport.Router) {
+	api := root.Group("/api/v1/examples", transport.Auth())
+	api.GET("", transport.Query(m.handler.List), transport.Permit(PermList))
+	api.POST("", transport.JSON(m.handler.Create), transport.Permit(PermCreate))
 }

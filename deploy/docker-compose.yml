@@ -1,9 +1,7 @@
-version: '3.8'
-
 services:
   app:
     build:
-      context: .
+      context: ..
       dockerfile: deploy/Dockerfile
     ports:
       - "8080:8080"
@@ -12,25 +10,25 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
+      redis:
+        condition: service_started
       migrate:
         condition: service_completed_successfully
     volumes:
-      - ./etc/config.docker.toml:/app/etc/config.toml:ro
-    networks:
-      - gin-layout
+      - ../etc/config.docker.toml:/app/etc/config.toml:ro
+    networks: [gin-layout]
 
   migrate:
     build:
-      context: .
+      context: ..
       dockerfile: deploy/Dockerfile
     command: ["./migrate", "-c", "etc/config.toml"]
     depends_on:
       mysql:
         condition: service_healthy
     volumes:
-      - ./etc/config.docker.toml:/app/etc/config.toml:ro
-    networks:
-      - gin-layout
+      - ../etc/config.docker.toml:/app/etc/config.toml:ro
+    networks: [gin-layout]
 
   mysql:
     image: mysql:8.0
@@ -46,15 +44,13 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-    networks:
-      - gin-layout
+    networks: [gin-layout]
 
   redis:
     image: redis:7-alpine
     ports:
       - "6379:6379"
-    networks:
-      - gin-layout
+    networks: [gin-layout]
 
 volumes:
   mysql_data:

@@ -4,7 +4,7 @@
     {
       "label": "go-build",
       "type": "shell",
-      "command": "go build -ldflags=\"-w -s\" -buildvcs=false -o bin/gin-layout ./cmd/server",
+      "command": "go build -ldflags=\"-w -s\" -buildvcs=false -o bin/gin-layout ./cmd/app",
       "group": "build",
       "presentation": {
         "echo": true,

@@ -2,7 +2,7 @@ package example
 
 import "time"
 
-// Item 是新模块的示例模型；make new-module 会把 example/Example 替换成模块名。
+// Item 是模块示例模型；生成器会把 example/Example 替换成模块名。
 type Item struct {
 	ID        int64     `gorm:"primaryKey"`
 	Name      string    `gorm:"size:100;not null"`

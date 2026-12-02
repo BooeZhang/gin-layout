@@ -3,43 +3,43 @@ package main
 import (
 	"flag"
 	"fmt"
-	"gin-layout/internal/infra/log"
 	"os"
 
 	"gin-layout/config"
-	"gin-layout/internal/bootstrap"
-	infradb "gin-layout/internal/infra/db"
-	"gin-layout/internal/infra/migration"
+	"gin-layout/internal/domain"
+	"gin-layout/internal/platform/db"
+	"gin-layout/internal/platform/log"
+	"gin-layout/internal/platform/migration"
 )
 
 func main() {
-	configFile := flag.String("c", "etc/config.toml", "-c etc/config.toml")
+	configPath := flag.String("c", "etc/config.toml", "config file path")
 	flag.Parse()
 
-	cfg, err := config.Load(*configFile)
+	cfg, err := config.Load(*configPath)
 	if err != nil {
-		fmt.Printf("load config failed: %v\n", err)
+		fmt.Fprintf(os.Stderr, "load config: %v\n", err)
+		os.Exit(1)
+	}
+	if err := log.Init(cfg.Log); err != nil {
+		fmt.Fprintf(os.Stderr, "init log: %v\n", err)
 		os.Exit(1)
 	}
 
-	if err := log.Init(cfg.Log); err != nil {
-		panic(err)
-	}
-	db, err := infradb.NewDatabase(&cfg.Database)
+	database, err := db.Open(cfg.Database)
 	if err != nil {
 		log.Error().Err(err).Msg("connect database failed")
 		os.Exit(1)
 	}
 	defer func() {
-		if err := db.Close(); err != nil {
+		if err := db.Close(database); err != nil {
 			log.Error().Err(err).Msg("close database failed")
 		}
 	}()
 
-	if err := migration.Run(db, bootstrap.Migrations()...); err != nil {
-		log.Error().Err(err).Msg("database migration failed")
+	if err := migration.Run(database, domain.Migrations()...); err != nil {
+		log.Error().Err(err).Msg("migration failed")
 		os.Exit(1)
 	}
-
-	log.Info().Str("driver", cfg.Database.Driver).Msg("database migration completed")
+	log.Info().Str("driver", cfg.Database.Driver).Msg("migration completed")
 }
