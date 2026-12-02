@@ -18,6 +18,7 @@ func Open(cfg config.RedisConfig) (redislib.UniversalClient, error) {
 			addrs = append(addrs, addr)
 		}
 	}
+
 	if len(addrs) == 0 {
 		return nil, nil
 	}
@@ -41,5 +42,6 @@ func Open(cfg config.RedisConfig) (redislib.UniversalClient, error) {
 		_ = client.Close()
 		return nil, fmt.Errorf("ping redis: %w", err)
 	}
+
 	return client, nil
 }

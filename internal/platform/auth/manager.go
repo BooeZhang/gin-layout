@@ -4,10 +4,11 @@ import (
 	"context"
 	"time"
 
-	contract "gin-layout/internal/contract/auth"
-	"gin-layout/internal/contract/reqctx"
+	contract "gin-layout/internal/kernel/auth"
+	"gin-layout/internal/kernel/reqctx"
 )
 
+// Manager 用户认证管理
 type Manager struct {
 	issuer    contract.Issuer
 	blacklist contract.Blacklist

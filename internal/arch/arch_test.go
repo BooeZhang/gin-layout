@@ -48,19 +48,23 @@ func assertAllowed(t *testing.T, from, to string) {
 	switch {
 	case from == "gin-layout/config":
 		t.Errorf("config must not import internal packages, imports %s", to)
-	case strings.HasPrefix(from, prefix+"contract/"):
-		if isInternal(to) && !strings.HasPrefix(to, prefix+"contract/") {
-			t.Errorf("%s (contract) must only import contract, imports %s", from, to)
+	case strings.HasPrefix(from, prefix+"kernel/"):
+		if isInternal(to) && !strings.HasPrefix(to, prefix+"kernel/") {
+			t.Errorf("%s (kernel) must only import kernel, imports %s", from, to)
 		}
 	case strings.HasPrefix(from, prefix+"platform/"):
-		if isInternal(to) && !strings.HasPrefix(to, prefix+"contract/") && !strings.HasPrefix(to, prefix+"platform/") {
+		if isInternal(to) && !strings.HasPrefix(to, prefix+"kernel/") && !strings.HasPrefix(to, prefix+"platform/") {
 			t.Errorf("%s (platform) must not import %s", from, to)
 		}
 	case from == "gin-layout/internal/domain":
 		// 注册表允许聚合全部业务模块。
 	case strings.HasPrefix(from, prefix+"domain/"):
-		if isInternal(to) && !strings.HasPrefix(to, prefix+"contract/") {
-			t.Errorf("%s (domain) may only import contract, imports %s", from, to)
+		if strings.HasPrefix(to, prefix+"platform/") || strings.HasPrefix(to, prefix+"transport/") || strings.HasPrefix(to, prefix+"bootstrap") {
+			t.Errorf("%s (domain) must not import %s", from, to)
+		}
+	case strings.HasPrefix(from, prefix+"transport/"):
+		if strings.HasPrefix(to, prefix+"bootstrap") {
+			t.Errorf("%s (transport) must not import %s", from, to)
 		}
 	case strings.HasPrefix(from, prefix+"bootstrap"):
 		// 组合根允许 import 所有业务与框架包。
@@ -95,7 +99,7 @@ func TestDomainDoesNotImportGin(t *testing.T) {
 		}
 		for _, imp := range pkg.Imports {
 			if imp == "github.com/gin-gonic/gin" {
-				t.Errorf("%s imports gin; use internal/contract/transport", pkg.ImportPath)
+				t.Errorf("%s imports gin; move the handler to internal/transport/http", pkg.ImportPath)
 			}
 		}
 	}

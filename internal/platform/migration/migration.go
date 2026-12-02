@@ -6,7 +6,7 @@ import (
 
 	"gorm.io/gorm"
 
-	"gin-layout/internal/contract/migration"
+	"gin-layout/internal/kernel/migration"
 )
 
 type Applied struct {

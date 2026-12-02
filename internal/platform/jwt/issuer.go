@@ -8,7 +8,7 @@ import (
 	jwtlib "github.com/golang-jwt/jwt/v5"
 
 	"gin-layout/config"
-	"gin-layout/internal/contract/auth"
+	"gin-layout/internal/kernel/auth"
 )
 
 type claims struct {

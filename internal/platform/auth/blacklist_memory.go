@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// MemoryBlacklist 是单实例开发的兜底实现；生产多副本请配置 Redis。
+// MemoryBlacklist 是单实例开发的兜底实现
 type MemoryBlacklist struct {
 	mu      sync.Mutex
 	entries map[string]time.Time

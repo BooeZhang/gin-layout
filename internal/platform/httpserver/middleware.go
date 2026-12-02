@@ -11,7 +11,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"gin-layout/internal/contract/reqctx"
+	"gin-layout/internal/kernel/reqctx"
 	"gin-layout/internal/platform/log"
 )
 

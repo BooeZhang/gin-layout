@@ -11,7 +11,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"gin-layout/config"
-	"gin-layout/internal/contract/reqctx"
+	"gin-layout/internal/kernel/reqctx"
 )
 
 var logger = zerolog.New(os.Stdout).With().Timestamp().Logger()

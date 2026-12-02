@@ -6,7 +6,7 @@ import (
 	"os"
 
 	"gin-layout/config"
-	"gin-layout/internal/domain"
+	"gin-layout/internal/bootstrap"
 	"gin-layout/internal/platform/db"
 	"gin-layout/internal/platform/log"
 	"gin-layout/internal/platform/migration"
@@ -37,7 +37,7 @@ func main() {
 		}
 	}()
 
-	if err := migration.Run(database, domain.Migrations()...); err != nil {
+	if err := migration.Run(database, bootstrap.Migrations()...); err != nil {
 		log.Error().Err(err).Msg("migration failed")
 		os.Exit(1)
 	}

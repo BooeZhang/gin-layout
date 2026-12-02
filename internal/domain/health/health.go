@@ -3,13 +3,11 @@ package health
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 
-	"gin-layout/internal/contract/module"
-	"gin-layout/internal/contract/transport"
+	"gin-layout/internal/kernel/module"
 )
 
 type Pinger interface {
@@ -33,8 +31,8 @@ func (p redisPinger) Ping(ctx context.Context) error {
 }
 
 type Status struct {
-	Database string `json:"database"`
-	Redis    string `json:"redis"`
+	Database string
+	Redis    string
 }
 
 type Service struct {
@@ -44,6 +42,15 @@ type Service struct {
 
 func NewService(db, redis Pinger) *Service {
 	return &Service{db: db, redis: redis}
+}
+
+// NewServiceFromDeps 从共享基础设施构造健康检查服务。
+func NewServiceFromDeps(deps module.Deps) *Service {
+	var redis Pinger
+	if deps.Redis != nil {
+		redis = redisPinger{deps.Redis}
+	}
+	return NewService(dbPinger{deps.DB}, redis)
 }
 
 func (s *Service) Check(ctx context.Context) (Status, error) {
@@ -60,41 +67,4 @@ func (s *Service) Check(ctx context.Context) (Status, error) {
 		return Status{}, fmt.Errorf("redis ping: %w", err)
 	}
 	return Status{Database: "ok", Redis: "ok"}, nil
-}
-
-type Handler struct{ svc *Service }
-
-func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
-
-type CheckResult struct {
-	Status  string `json:"status"`
-	Details Status `json:"details"`
-}
-
-func (h *Handler) Check(c transport.Context, _ struct{}) (CheckResult, error) {
-	ctx, cancel := context.WithTimeout(c.Context(), 2*time.Second)
-	defer cancel()
-	status, err := h.svc.Check(ctx)
-	if err != nil {
-		return CheckResult{}, err
-	}
-	return CheckResult{Status: "ok", Details: status}, nil
-}
-
-var Definition = module.Definition{New: New}
-
-type Module struct{ handler *Handler }
-
-func New(deps module.Deps) (module.Module, error) {
-	var redis Pinger
-	if deps.Redis != nil {
-		redis = redisPinger{deps.Redis}
-	}
-	return &Module{handler: NewHandler(NewService(dbPinger{deps.DB}, redis))}, nil
-}
-
-func (m *Module) Name() string { return "health" }
-
-func (m *Module) Mount(root transport.Router) {
-	root.GET("/health", transport.Query(m.handler.Check))
 }

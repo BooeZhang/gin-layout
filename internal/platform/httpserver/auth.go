@@ -3,12 +3,13 @@ package httpserver
 import (
 	"github.com/gin-gonic/gin"
 
-	"gin-layout/internal/contract/auth"
-	"gin-layout/internal/contract/policy"
-	"gin-layout/internal/contract/reqctx"
+	"gin-layout/internal/kernel/auth"
+	"gin-layout/internal/kernel/policy"
+	"gin-layout/internal/kernel/reqctx"
 )
 
-func authMiddleware(tokens auth.Manager) gin.HandlerFunc {
+// Auth 校验 access token 并把当前用户写入请求上下文。
+func Auth(tokens auth.Manager) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		raw, err := auth.ParseBearer(c.GetHeader("Authorization"))
 		if err != nil {
@@ -16,6 +17,7 @@ func authMiddleware(tokens auth.Manager) gin.HandlerFunc {
 			c.Abort()
 			return
 		}
+
 		claims, err := tokens.Parse(raw)
 		if err != nil {
 			_ = c.Error(err)
@@ -27,6 +29,7 @@ func authMiddleware(tokens auth.Manager) gin.HandlerFunc {
 			c.Abort()
 			return
 		}
+
 		revoked, err := tokens.IsRevoked(c.Request.Context(), raw)
 		if err != nil {
 			_ = c.Error(err)
@@ -47,19 +50,22 @@ func authMiddleware(tokens auth.Manager) gin.HandlerFunc {
 	}
 }
 
-func requireMiddleware(policies policy.Manager, code string) gin.HandlerFunc {
+// Permit 校验当前用户是否拥有指定权限。
+func Permit(policies policy.Manager, code string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if policies == nil {
 			_ = c.Error(auth.ErrUnauthenticated)
 			c.Abort()
 			return
 		}
+
 		user, ok := reqctx.User(c.Request.Context())
 		if !ok {
 			_ = c.Error(auth.ErrUnauthenticated)
 			c.Abort()
 			return
 		}
+
 		allowed, err := policies.Enforce(user.Account, code, "exec")
 		if err != nil {
 			_ = c.Error(err)
@@ -71,6 +77,7 @@ func requireMiddleware(policies policy.Manager, code string) gin.HandlerFunc {
 			c.Abort()
 			return
 		}
+
 		c.Next()
 	}
 }

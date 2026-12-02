@@ -3,15 +3,12 @@ package httpserver
 import (
 	"context"
 	"errors"
-	"fmt"
+	"net"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
-
-	"gin-layout/internal/contract/auth"
-	"gin-layout/internal/contract/policy"
-	"gin-layout/internal/contract/transport"
 )
 
 type Config struct {
@@ -24,8 +21,10 @@ type Server struct {
 	server *http.Server
 }
 
-func NewServer(cfg Config, tokens auth.Manager, policies policy.Manager, mount func(transport.Router)) *Server {
+// NewServer 创建 http 服务器; mount 拿到的是不带前缀的根路由组。
+func NewServer(cfg Config, mount func(*gin.RouterGroup)) *Server {
 	gin.SetMode(cfg.Mode)
+
 	engine := gin.New()
 	engine.Use(requestIDMiddleware())
 	engine.Use(recoveryMiddleware())
@@ -34,11 +33,11 @@ func NewServer(cfg Config, tokens auth.Manager, policies policy.Manager, mount f
 	engine.Use(corsMiddleware())
 
 	if mount != nil {
-		mount(NewGroup(engine, tokens, policies))
+		mount(&engine.RouterGroup)
 	}
 
 	return &Server{server: &http.Server{
-		Addr:              fmt.Sprintf("%s:%d", cfg.Host, cfg.Port),
+		Addr:              net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port)),
 		Handler:           engine,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
