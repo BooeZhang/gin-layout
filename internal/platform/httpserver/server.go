@@ -9,28 +9,29 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+
+	"gin-layout/config"
+	"gin-layout/internal/platform/httpserver/middleware"
 )
 
 type Config struct {
-	Host string
-	Port int
-	Mode string
+	Host       string
+	Port       int
+	Mode       string
+	RequestLog config.RequestLogConfig
 }
 
 type Server struct {
 	server *http.Server
 }
 
-// NewServer 创建 http 服务器; mount 拿到的是不带前缀的根路由组。
+// NewServer 创建 http 服务器
 func NewServer(cfg Config, mount func(*gin.RouterGroup)) *Server {
 	gin.SetMode(cfg.Mode)
 
 	engine := gin.New()
-	engine.Use(requestIDMiddleware())
-	engine.Use(recoveryMiddleware())
-	engine.Use(loggerMiddleware())
-	engine.Use(errorMiddleware())
-	engine.Use(corsMiddleware())
+	engine.Use(middleware.RequestLifecycle(cfg.RequestLog))
+	engine.Use(middleware.CORS())
 
 	if mount != nil {
 		mount(&engine.RouterGroup)
@@ -50,6 +51,7 @@ func (s *Server) Start() error {
 	if err := s.server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
+
 	return nil
 }
 

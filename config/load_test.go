@@ -111,6 +111,15 @@ format = "console"
 	if cfg.Log.Level != "info" {
 		t.Fatalf("level = %q, want info", cfg.Log.Level)
 	}
+	if !cfg.Log.RequestLog.IsEnabled() {
+		t.Fatal("request log should be enabled by default")
+	}
+	if cfg.Log.RequestLog.BodyMode != RequestBodyModeAlways {
+		t.Fatalf("bodyMode = %q, want %q", cfg.Log.RequestLog.BodyMode, RequestBodyModeAlways)
+	}
+	if cfg.Log.RequestLog.MaxBodyBytes <= 0 || cfg.Log.RequestLog.MaxHeaderBytes <= 0 {
+		t.Fatalf("request log limits = %+v", cfg.Log.RequestLog)
+	}
 }
 
 func TestLoadRejectsInvalidLogConfig(t *testing.T) {

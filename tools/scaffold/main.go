@@ -1,8 +1,7 @@
-// Command scaffold 从 _template 生成业务模块, 并把 Definition 注册到 bootstrap/registry.go。
+// Command scaffold 从 _template 生成单包垂直切片模块, 并把 Definition 注册到 bootstrap/registry.go。
 //
 // 生成内容:
-//   - internal/domain/<pkg>            领域层: model/repo/service/migrations
-//   - internal/transport/http/<pkg>   HTTP 适配层: handler/dto/module
+//   - internal/modules/<pkg>  模型、仓储、服务、DTO、HTTP 适配、路由与迁移
 //
 // 用法: go run ./tools/scaffold -name orders
 package main
@@ -35,27 +34,21 @@ func main() {
 		fatalf("get cwd: %v", err)
 	}
 
-	domainTemplate := filepath.Join(root, "internal", "domain", "_template")
-	domainTarget := filepath.Join(root, "internal", "domain", pkg)
-	httpTemplate := filepath.Join(root, "internal", "transport", "http", "_template")
-	httpTarget := filepath.Join(root, "internal", "transport", "http", pkg)
-
-	if _, err := os.Stat(domainTarget); err == nil {
-		fatalf("module directory already exists: %s", domainTarget)
+	template := filepath.Join(root, "tools", "scaffold", "_template")
+	target := filepath.Join(root, "internal", "modules", pkg)
+	if _, err := os.Stat(target); err == nil {
+		fatalf("module directory already exists: %s", target)
 	}
 
 	title := camel(pkg)
-	if err := copyTemplate(domainTemplate, domainTarget, pkg, title); err != nil {
-		fatalf("copy domain template: %v", err)
-	}
-	if err := copyTemplate(httpTemplate, httpTarget, pkg, title); err != nil {
-		fatalf("copy transport template: %v", err)
+	if err := copyTemplate(template, target, pkg, title); err != nil {
+		fatalf("copy module template: %v", err)
 	}
 	if err := register(root, pkg); err != nil {
 		fatalf("register module: %v", err)
 	}
 
-	fmt.Printf("created internal/domain/%s and internal/transport/http/%s (package %s, type %s)\n", pkg, pkg, pkg, title)
+	fmt.Printf("created internal/modules/%s (package %s, type %s)\n", pkg, pkg, title)
 	fmt.Println("next: go build ./... && go test ./...")
 }
 
@@ -100,7 +93,6 @@ func copyTemplate(src, dst, pkg, title string) error {
 		}
 		if strings.HasSuffix(path, ".go") {
 			text := strings.ReplaceAll(string(data), "package example", "package "+pkg)
-			text = strings.ReplaceAll(text, "domainexample", "domain"+pkg)
 			text = strings.ReplaceAll(text, "example", pkg)
 			text = strings.ReplaceAll(text, "Example", title)
 			formatted, err := format.Source([]byte(text))
@@ -121,7 +113,7 @@ func register(root, pkg string) error {
 	}
 	text := string(content)
 
-	importLine := fmt.Sprintf("\t\"gin-layout/internal/transport/http/%s\"\n", pkg)
+	importLine := fmt.Sprintf("\t\"gin-layout/internal/modules/%s\"\n", pkg)
 	if !strings.Contains(text, importLine) {
 		const marker = "\t// scaffold:imports"
 		if !strings.Contains(text, marker) {

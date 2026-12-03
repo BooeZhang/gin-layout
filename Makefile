@@ -52,7 +52,7 @@ help:
 	@echo "  build       - Build cmd/app"
 	@echo "  run         - Build and run"
 	@echo "  dev         - Run without building"
-	@echo "  migrate     - Apply module migrations"
+	@echo "  migrate     - AutoMigrate module models"
 	@echo "  test        - Run tests with race detector"
 	@echo "  check       - gofmt + vet + tests"
 	@echo "  new-module  - Generate a domain module (name=foo)"

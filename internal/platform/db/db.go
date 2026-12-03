@@ -1,4 +1,4 @@
-// Package db 负责 GORM 连接与健康检查。
+// Package db 负责 GORM 连接与健康检查
 package db
 
 import (
@@ -55,12 +55,15 @@ func Open(cfg config.DatabaseConfig) (*gorm.DB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("get sql database: %w", err)
 	}
+
 	if cfg.MaxOpenConns > 0 {
 		sqlDB.SetMaxOpenConns(cfg.MaxOpenConns)
 	}
+
 	if cfg.MaxIdleConns > 0 {
 		sqlDB.SetMaxIdleConns(cfg.MaxIdleConns)
 	}
+
 	if cfg.ConnMaxLifetime > 0 {
 		sqlDB.SetConnMaxLifetime(cfg.ConnMaxLifetimeDuration())
 	}
@@ -71,6 +74,7 @@ func Open(cfg config.DatabaseConfig) (*gorm.DB, error) {
 		_ = sqlDB.Close()
 		return nil, fmt.Errorf("ping database: %w", err)
 	}
+
 	return db, nil
 }
 
@@ -78,9 +82,11 @@ func Close(db *gorm.DB) error {
 	if db == nil {
 		return nil
 	}
+
 	sqlDB, err := db.DB()
 	if err != nil {
 		return err
 	}
+
 	return sqlDB.Close()
 }

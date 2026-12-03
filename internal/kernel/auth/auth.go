@@ -33,13 +33,14 @@ type Pair struct {
 type Claims struct {
 	UserID    int64
 	Subject   string
+	Roles     []string
 	Type      string
 	ExpiresAt time.Time
 }
 
 // Issuer 生成/解析 token
 type Issuer interface {
-	Issue(userID int64, subject string) (Pair, error)
+	Issue(userID int64, subject string, roles []string) (Pair, error)
 	Parse(raw string) (*Claims, error)
 }
 

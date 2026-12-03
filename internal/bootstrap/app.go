@@ -20,8 +20,11 @@ import (
 	"gin-layout/internal/platform/jwt"
 	"gin-layout/internal/platform/log"
 	redisx "gin-layout/internal/platform/redis"
-	httptransport "gin-layout/internal/transport/http"
 )
+
+type mounter interface {
+	Mount(*gin.RouterGroup)
+}
 
 type App struct {
 	HTTPServer *httpserver.Server
@@ -90,21 +93,31 @@ func NewApp(cfg *config.Config) (*App, error) {
 	}
 
 	tokens := auth.NewManager(jwt.NewIssuer(cfg.JWT), blacklist)
-	policies, err := casbin.New(database, cfg.Casbin.ModelPath, redisClient)
+	policies, err := casbin.New(database, cfg.Casbin.ModelPath)
 	if err != nil {
 		return nil, err
 	}
 	app.policies = policies
-	app.onClose(func() error { policies.Close(); return nil })
 
-	modules, err := module.Build(Definitions, module.Deps{
+	deps := module.Deps{
 		DB:     database,
 		Redis:  redisClient,
 		Auth:   tokens,
 		Policy: policies,
 		Config: cfg,
-	})
+	}
+
+	modules, err := module.Build(Definitions, deps)
 	if err != nil {
+		return nil, err
+	}
+
+	if err := module.Validate(modules); err != nil {
+		return nil, err
+	}
+
+	// 初始化 DB 等相关数据
+	if err := seedSystem(context.Background(), database, policies, cfg); err != nil {
 		return nil, err
 	}
 
@@ -116,13 +129,16 @@ func NewApp(cfg *config.Config) (*App, error) {
 		}
 	}
 
-	policies.Start(context.Background())
-
 	httpServer := httpserver.NewServer(
-		httpserver.Config{Host: cfg.Server.Host, Port: cfg.Server.Port, Mode: cfg.Server.Mode},
+		httpserver.Config{
+			Host:       cfg.Server.Host,
+			Port:       cfg.Server.Port,
+			Mode:       cfg.Server.Mode,
+			RequestLog: cfg.Log.RequestLog,
+		},
 		func(root *gin.RouterGroup) {
 			for _, m := range modules {
-				if mounter, ok := m.(httptransport.Mounter); ok {
+				if mounter, ok := m.(mounter); ok {
 					mounter.Mount(root)
 				}
 			}

@@ -13,6 +13,7 @@ import (
 
 type claims struct {
 	UserID int64
+	Roles  []string `json:"roles"`
 	Type   string
 	jwtlib.RegisteredClaims
 }
@@ -31,12 +32,12 @@ func NewIssuer(cfg config.JWTConfig) *Issuer {
 	}
 }
 
-func (i *Issuer) Issue(userID int64, subject string) (auth.Pair, error) {
-	access, err := i.sign(userID, subject, auth.TypeAccess, i.accessExpired)
+func (i *Issuer) Issue(userID int64, subject string, roles []string) (auth.Pair, error) {
+	access, err := i.sign(userID, subject, roles, auth.TypeAccess, i.accessExpired)
 	if err != nil {
 		return auth.Pair{}, err
 	}
-	refresh, err := i.sign(userID, subject, auth.TypeRefresh, i.refreshExpired)
+	refresh, err := i.sign(userID, subject, roles, auth.TypeRefresh, i.refreshExpired)
 	if err != nil {
 		return auth.Pair{}, err
 	}
@@ -63,15 +64,17 @@ func (i *Issuer) Parse(raw string) (*auth.Claims, error) {
 	return &auth.Claims{
 		UserID:    parsed.UserID,
 		Subject:   parsed.Subject,
+		Roles:     parsed.Roles,
 		Type:      parsed.Type,
 		ExpiresAt: parsed.ExpiresAt.Time,
 	}, nil
 }
 
-func (i *Issuer) sign(userID int64, subject, tokenType string, ttl time.Duration) (string, error) {
+func (i *Issuer) sign(userID int64, subject string, roles []string, tokenType string, ttl time.Duration) (string, error) {
 	now := time.Now()
 	token := jwtlib.NewWithClaims(jwtlib.SigningMethodHS256, claims{
 		UserID: userID,
+		Roles:  roles,
 		Type:   tokenType,
 		RegisteredClaims: jwtlib.RegisteredClaims{
 			Subject:   subject,

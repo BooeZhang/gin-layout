@@ -1,14 +1,14 @@
 [server]
 host = "0.0.0.0"
 port = 8085
-mode = "debug"
+mode = "release"
 
 [database]
 driver = "sqlite"
 dbFile = "gin-layout.db"
 logLevel = "warn"
 
-# 单实例开发可不配置 Redis；生产多副本必须配置。
+# Redis 可选：用于令牌吊销黑名单；Casbin 当前为单实例内存策略，不需要 Redis。
 [redis]
 mode = "single"
 addrs = []
@@ -27,6 +27,13 @@ modelPath = "etc/casbin_model.conf"
 [log]
 level = "debug"
 format = "console"
+
+[log.requestLog]
+enabled = true
+bodyMode = "always"
+maxBodyBytes = 32768
+maxHeaderBytes = 8192
+# excludePaths = ["/health"]
 
 [initializer]
 adminAccount = "admin"

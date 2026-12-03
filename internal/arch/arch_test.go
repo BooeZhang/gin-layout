@@ -13,7 +13,7 @@ type listedPackage struct {
 	Imports    []string
 }
 
-// TestDependencyDirection 用 go list 的输出守住模块化脚手架的依赖边界。
+// TestDependencyDirection 用 go list 的输出守住垂直切片的依赖边界。
 func TestDependencyDirection(t *testing.T) {
 	root, err := filepath.Abs("../..")
 	if err != nil {
@@ -56,20 +56,15 @@ func assertAllowed(t *testing.T, from, to string) {
 		if isInternal(to) && !strings.HasPrefix(to, prefix+"kernel/") && !strings.HasPrefix(to, prefix+"platform/") {
 			t.Errorf("%s (platform) must not import %s", from, to)
 		}
-	case from == "gin-layout/internal/domain":
-		// 注册表允许聚合全部业务模块。
-	case strings.HasPrefix(from, prefix+"domain/"):
-		if strings.HasPrefix(to, prefix+"platform/") || strings.HasPrefix(to, prefix+"transport/") || strings.HasPrefix(to, prefix+"bootstrap") {
-			t.Errorf("%s (domain) must not import %s", from, to)
-		}
-	case strings.HasPrefix(from, prefix+"transport/"):
+	case strings.HasPrefix(from, prefix+"modules/"):
+		// 业务模块之间可以直接协作；Go 编译器负责拒绝循环依赖。
 		if strings.HasPrefix(to, prefix+"bootstrap") {
-			t.Errorf("%s (transport) must not import %s", from, to)
+			t.Errorf("%s (module) must not import %s", from, to)
 		}
 	case strings.HasPrefix(from, prefix+"bootstrap"):
-		// 组合根允许 import 所有业务与框架包。
+		// 组合根允许 import 所有模块、平台与契约。
 	case strings.HasPrefix(from, "gin-layout/cmd/"):
-		// 入口允许 import bootstrap/domain/platform。
+		// 入口允许 import bootstrap。
 	default:
 		// internal/arch 等测试包不做限制。
 	}
@@ -77,30 +72,4 @@ func assertAllowed(t *testing.T, from, to string) {
 
 func isInternal(path string) bool {
 	return strings.HasPrefix(path, "gin-layout/internal/")
-}
-
-// TestDomainDoesNotImportGin 防止业务层重新绑定到具体 Web 框架。
-func TestDomainDoesNotImportGin(t *testing.T) {
-	root, err := filepath.Abs("../..")
-	if err != nil {
-		t.Fatalf("resolve repo root: %v", err)
-	}
-	cmd := exec.Command("go", "list", "-json", "./internal/domain/...")
-	cmd.Dir = root
-	out, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("go list domain: %v", err)
-	}
-	dec := json.NewDecoder(strings.NewReader(string(out)))
-	for dec.More() {
-		var pkg listedPackage
-		if err := dec.Decode(&pkg); err != nil {
-			t.Fatalf("decode: %v", err)
-		}
-		for _, imp := range pkg.Imports {
-			if imp == "github.com/gin-gonic/gin" {
-				t.Errorf("%s imports gin; move the handler to internal/transport/http", pkg.ImportPath)
-			}
-		}
-	}
 }

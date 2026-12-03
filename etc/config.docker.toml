@@ -34,6 +34,13 @@ modelPath = "etc/casbin_model.conf"
 level = "info"
 format = "json"
 
+[log.requestLog]
+enabled = true
+bodyMode = "always"
+maxBodyBytes = 32768
+maxHeaderBytes = 8192
+# excludePaths = ["/health"]
+
 [initializer]
 adminAccount = "admin"
 adminPassword = "admin123"

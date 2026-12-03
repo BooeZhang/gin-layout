@@ -47,8 +47,16 @@ func Ctx(ctx context.Context) *zerolog.Logger {
 	l := logger.With().
 		Str("request_id", reqctx.RequestID(ctx)).
 		Logger()
+
 	return &l
 }
+
+// SetOutput 替换全局日志输出，主要用于测试和嵌入式场景。
+func SetOutput(w io.Writer) {
+	logger = logger.Output(w)
+}
+
+func Debug() *zerolog.Event { return logger.Debug() }
 
 func Info() *zerolog.Event  { return logger.Info() }
 func Warn() *zerolog.Event  { return logger.Warn() }

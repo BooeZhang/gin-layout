@@ -5,6 +5,7 @@ import "context"
 type CurrentUser struct {
 	UserID  int64
 	Account string
+	Roles   []string
 }
 
 type contextKey string

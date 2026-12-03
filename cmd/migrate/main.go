@@ -9,7 +9,6 @@ import (
 	"gin-layout/internal/bootstrap"
 	"gin-layout/internal/platform/db"
 	"gin-layout/internal/platform/log"
-	"gin-layout/internal/platform/migration"
 )
 
 func main() {
@@ -37,9 +36,14 @@ func main() {
 		}
 	}()
 
-	if err := migration.Run(database, bootstrap.Migrations()...); err != nil {
-		log.Error().Err(err).Msg("migration failed")
+	models := bootstrap.Models()
+	if len(models) == 0 {
+		log.Warn().Msg("no models to migrate")
+		return
+	}
+	if err := database.AutoMigrate(models...); err != nil {
+		log.Error().Err(err).Msg("auto migrate failed")
 		os.Exit(1)
 	}
-	log.Info().Str("driver", cfg.Database.Driver).Msg("migration completed")
+	log.Info().Str("driver", cfg.Database.Driver).Msg("auto migrate completed")
 }

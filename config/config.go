@@ -63,8 +63,9 @@ type InitializerConfig struct {
 }
 
 type LogConfig struct {
-	Level  string `mapstructure:"level"`
-	Format string `mapstructure:"format"`
+	Level      string           `mapstructure:"level"`
+	Format     string           `mapstructure:"format"`
+	RequestLog RequestLogConfig `mapstructure:"requestLog"`
 }
 
 func (c DatabaseConfig) ConnMaxLifetimeDuration() time.Duration {

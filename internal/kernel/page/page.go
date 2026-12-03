@@ -15,9 +15,11 @@ func (p Request) Normalize() Request {
 	if p.Page < DefaultPage {
 		p.Page = DefaultPage
 	}
+
 	if p.PageSize < 1 || p.PageSize > MaxPageSize {
 		p.PageSize = DefaultPageSize
 	}
+
 	return p
 }
 
@@ -34,5 +36,6 @@ func NewResult[T any](items []T, total int64, pageNumber, pageSize int) Result[T
 	if items == nil {
 		items = []T{}
 	}
+
 	return Result[T]{Items: items, Total: total, Page: pageNumber, PageSize: pageSize}
 }
