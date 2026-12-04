@@ -11,6 +11,7 @@ type Config struct {
 	JWT         JWTConfig         `mapstructure:"jwt"`
 	Casbin      CasbinConfig      `mapstructure:"casbin"`
 	Initializer InitializerConfig `mapstructure:"initializer"`
+	APIDoc      APIDocConfig      `mapstructure:"apidoc"`
 	Log         LogConfig         `mapstructure:"log"`
 }
 

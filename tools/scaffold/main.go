@@ -1,7 +1,8 @@
-// Command scaffold 从 _template 生成单包垂直切片模块, 并把 Definition 注册到 bootstrap/registry.go。
+// Command scaffold 从 _template 生成单包垂直切片模块, 并把 Definition 注册到 internal/modules/registry.go。
 //
 // 生成内容:
 //   - internal/modules/<pkg>  模型、仓储、服务、DTO、HTTP 适配、路由与迁移
+//   - internal/modules/registry.go  业务侧模块清单 (框架层不改动)
 //
 // 用法: go run ./tools/scaffold -name orders
 package main
@@ -106,7 +107,7 @@ func copyTemplate(src, dst, pkg, title string) error {
 }
 
 func register(root, pkg string) error {
-	path := filepath.Join(root, "internal", "bootstrap", "registry.go")
+	path := filepath.Join(root, "internal", "modules", "registry.go")
 	content, err := os.ReadFile(path)
 	if err != nil {
 		return err

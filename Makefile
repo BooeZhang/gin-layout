@@ -25,10 +25,10 @@ test-cover:
 	$(GO) tool cover -html=coverage.out -o coverage.html
 
 fmt:
-	gofmt -w cmd config internal tools
+	gofmt -w cmd config internal tools api
 
 check:
-	@test -z "$$(gofmt -l cmd config internal tools)" || (echo "gofmt required:"; gofmt -l cmd config internal tools; exit 1)
+	@test -z "$$(gofmt -l cmd config internal tools api)" || (echo "gofmt required:"; gofmt -l cmd config internal tools api; exit 1)
 	$(GO) vet ./...
 	$(GO) test -race ./...
 

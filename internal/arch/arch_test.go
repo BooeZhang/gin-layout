@@ -13,7 +13,7 @@ type listedPackage struct {
 	Imports    []string
 }
 
-// TestDependencyDirection 用 go list 的输出守住垂直切片的依赖边界。
+// TestDependencyDirection 用 go list 的输出守住垂直切片的依赖边界
 func TestDependencyDirection(t *testing.T) {
 	root, err := filepath.Abs("../..")
 	if err != nil {
@@ -55,6 +55,11 @@ func assertAllowed(t *testing.T, from, to string) {
 	case strings.HasPrefix(from, prefix+"platform/"):
 		if isInternal(to) && !strings.HasPrefix(to, prefix+"kernel/") && !strings.HasPrefix(to, prefix+"platform/") {
 			t.Errorf("%s (platform) must not import %s", from, to)
+		}
+	case from == prefix+"modules":
+		// 业务侧模块清单只做 import 汇总，不得依赖 bootstrap 或 platform。
+		if isInternal(to) && !strings.HasPrefix(to, prefix+"kernel/") && !strings.HasPrefix(to, prefix+"modules/") {
+			t.Errorf("%s (module catalog) must not import %s", from, to)
 		}
 	case strings.HasPrefix(from, prefix+"modules/"):
 		// 业务模块之间可以直接协作；Go 编译器负责拒绝循环依赖。

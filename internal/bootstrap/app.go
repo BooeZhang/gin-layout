@@ -10,9 +10,11 @@ import (
 	redislib "github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 
+	"gin-layout/api"
 	"gin-layout/config"
 	auth_contract "gin-layout/internal/kernel/auth"
 	"gin-layout/internal/kernel/module"
+	"gin-layout/internal/modules"
 	"gin-layout/internal/platform/auth"
 	"gin-layout/internal/platform/casbin"
 	"gin-layout/internal/platform/db"
@@ -21,10 +23,6 @@ import (
 	"gin-layout/internal/platform/log"
 	redisx "gin-layout/internal/platform/redis"
 )
-
-type mounter interface {
-	Mount(*gin.RouterGroup)
-}
 
 type App struct {
 	HTTPServer *httpserver.Server
@@ -107,21 +105,17 @@ func NewApp(cfg *config.Config) (*App, error) {
 		Config: cfg,
 	}
 
-	modules, err := module.Build(Definitions, deps)
+	mods, err := module.Build(modules.Definitions, deps)
 	if err != nil {
 		return nil, err
 	}
 
-	if err := module.Validate(modules); err != nil {
+	if err := module.Validate(mods); err != nil {
 		return nil, err
 	}
 
-	// 初始化 DB 等相关数据
-	if err := seedSystem(context.Background(), database, policies, cfg); err != nil {
-		return nil, err
-	}
-
-	for _, m := range modules {
+	// 模块初始化在 HTTP 启动前执行
+	for _, m := range mods {
 		if init, ok := m.(module.Initializer); ok {
 			if err := init.Init(context.Background()); err != nil {
 				return nil, err
@@ -137,10 +131,14 @@ func NewApp(cfg *config.Config) (*App, error) {
 			RequestLog: cfg.Log.RequestLog,
 		},
 		func(root *gin.RouterGroup) {
-			for _, m := range modules {
-				if mounter, ok := m.(mounter); ok {
-					mounter.Mount(root)
+			for _, m := range mods {
+				if registrar, ok := m.(httpserver.RouteRegistrar); ok {
+					registrar.RegisterRoutes(root)
 				}
+			}
+
+			if cfg.APIDoc.Enabled {
+				httpserver.MountOpenAPI(root, api.OpenAPI, cfg.APIDoc.SpecPath, cfg.APIDoc.UIPath)
 			}
 		},
 	)

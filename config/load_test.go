@@ -144,3 +144,40 @@ format = "console"`, "[log]\n"+tc.entry, 1)
 		})
 	}
 }
+
+func TestLoadNormalizesAPIDocPaths(t *testing.T) {
+	body := validConfig(`driver = "sqlite"
+dbFile = "test.db"`) + `
+[apidoc]
+enabled = true
+specPath = "openapi.yaml"
+uiPath = "docs"
+`
+	cfg, err := Load(writeConfig(t, body))
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if !cfg.APIDoc.Enabled {
+		t.Fatal("apidoc should be enabled")
+	}
+	if cfg.APIDoc.SpecPath != "/openapi.yaml" {
+		t.Fatalf("specPath = %q", cfg.APIDoc.SpecPath)
+	}
+	if cfg.APIDoc.UIPath != "/docs" {
+		t.Fatalf("uiPath = %q", cfg.APIDoc.UIPath)
+	}
+}
+
+func TestLoadRejectsEqualAPIDocPaths(t *testing.T) {
+	body := validConfig(`driver = "sqlite"
+dbFile = "test.db"`) + `
+[apidoc]
+enabled = true
+specPath = "/same"
+uiPath = "/same"
+`
+	_, err := Load(writeConfig(t, body))
+	if err == nil || !strings.Contains(err.Error(), "apidoc.specPath") {
+		t.Fatalf("err = %v, want apidoc path validation", err)
+	}
+}

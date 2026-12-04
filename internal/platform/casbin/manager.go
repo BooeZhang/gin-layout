@@ -3,6 +3,8 @@ package casbin
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/casbin/casbin/v3"
 	gormadapter "github.com/casbin/gorm-adapter/v3"
@@ -57,6 +59,52 @@ func (m *Manager) SyncRolePermissions(ctx context.Context, roleCode string, perm
 	})
 }
 
+// SyncUserRoles 同步用户-角色关系；与现有 g 策略一致时直接返回。
+func (m *Manager) SyncUserRoles(ctx context.Context, account string, roleCodes []string) error {
+	roles := normalizeUserRoles(roleCodes)
+
+	current, err := m.enforcer.GetRolesForUser(account)
+	if err != nil {
+		return err
+	}
+	if slices.Equal(normalizeUserRoles(current), roles) {
+		return nil
+	}
+
+	return m.enforcer.WithTransaction(ctx, func(_ *casbin.Transaction) error {
+		if _, err := m.enforcer.DeleteRolesForUser(account); err != nil {
+			return err
+		}
+		if len(roles) == 0 {
+			return nil
+		}
+
+		_, err := m.enforcer.AddRolesForUser(account, roles)
+		return err
+	})
+}
+
+// DeleteUser 删除用户的 g 关系。账号不直接绑定 p，避免与同名角色码冲突。
+func (m *Manager) DeleteUser(ctx context.Context, account string) error {
+	return m.enforcer.WithTransaction(ctx, func(_ *casbin.Transaction) error {
+		_, err := m.enforcer.DeleteRolesForUser(account)
+		return err
+	})
+}
+
+// DeleteRole 删除角色的 p 策略和成员 g 关系。
+// 只按 g 的第二个字段匹配角色，避免删除与角色码同名的账号自身的角色关系。
+func (m *Manager) DeleteRole(ctx context.Context, roleCode string) error {
+	return m.enforcer.WithTransaction(ctx, func(_ *casbin.Transaction) error {
+		if _, err := m.enforcer.DeletePermissionsForUser(roleCode); err != nil {
+			return err
+		}
+
+		_, err := m.enforcer.RemoveFilteredGroupingPolicy(1, roleCode)
+		return err
+	})
+}
+
 // RolePermissions 返回角色已配置的路径/方法权限
 func (m *Manager) RolePermissions(_ context.Context, roleCode string) ([][]string, error) {
 	rules, err := m.enforcer.GetFilteredPolicy(0, roleCode)
@@ -73,6 +121,24 @@ func (m *Manager) RolePermissions(_ context.Context, roleCode string) ([][]strin
 	}
 
 	return out, nil
+}
+
+func normalizeUserRoles(roleCodes []string) []string {
+	roles := make([]string, 0, len(roleCodes))
+	seen := make(map[string]struct{}, len(roleCodes))
+	for _, code := range roleCodes {
+		code = strings.TrimSpace(code)
+		if code == "" {
+			continue
+		}
+		if _, ok := seen[code]; ok {
+			continue
+		}
+		seen[code] = struct{}{}
+		roles = append(roles, code)
+	}
+	slices.Sort(roles)
+	return roles
 }
 
 var _ policy.Manager = (*Manager)(nil)

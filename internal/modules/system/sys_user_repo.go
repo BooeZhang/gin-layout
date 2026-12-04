@@ -46,17 +46,33 @@ func (r *UserRepository) FindByID(ctx context.Context, id int64) (*SysUserRow, b
 
 type userListQuery struct {
 	page.Request
-	Account *string
-	Enabled *bool
+	Account  *string
+	NickName *string
+	Email    *string
+	Phone    *string
+	Enabled  *bool
 }
 
 func (r *UserRepository) List(ctx context.Context, q userListQuery) ([]SysUserRow, int64, error) {
 	req := q.Request.Normalize()
 
-	conds := make([]clause.Expression, 0, 2)
+	conds := make([]clause.Expression, 0, 5)
 	if q.Account != nil && *q.Account != "" {
 		conds = append(conds, clause.Expr{SQL: "account LIKE ?", Vars: []any{*q.Account + "%"}})
 	}
+
+	if q.NickName != nil && *q.NickName != "" {
+		conds = append(conds, clause.Expr{SQL: "nick_name LIKE ?", Vars: []any{*q.NickName + "%"}})
+	}
+
+	if q.Email != nil && *q.Email != "" {
+		conds = append(conds, clause.Expr{SQL: "email LIKE ?", Vars: []any{*q.Email + "%"}})
+	}
+
+	if q.Phone != nil && *q.Phone != "" {
+		conds = append(conds, clause.Expr{SQL: "phone LIKE ?", Vars: []any{*q.Phone + "%"}})
+	}
+
 	if q.Enabled != nil {
 		conds = append(conds, clause.Expr{SQL: "enabled = ?", Vars: []any{*q.Enabled}})
 	}
@@ -65,6 +81,7 @@ func (r *UserRepository) List(ctx context.Context, q userListQuery) ([]SysUserRo
 	if len(conds) > 0 {
 		opts = append(opts, clause.Where{Exprs: conds})
 	}
+
 	query := gorm.G[SysUserRow](r.db, opts...)
 
 	total, err := query.Count(ctx, "*")
@@ -79,11 +96,26 @@ func (r *UserRepository) List(ctx context.Context, q userListQuery) ([]SysUserRo
 	if err != nil {
 		return nil, 0, err
 	}
+
 	return users, total, nil
 }
 
 func (r *UserRepository) Create(ctx context.Context, u *SysUserRow) error {
 	return r.db.WithContext(ctx).Create(u).Error
+}
+
+func (r *UserRepository) Update(ctx context.Context, u *SysUserRow) error {
+	return r.db.WithContext(ctx).Save(u).Error
+}
+
+// DeleteWithRelations 删除用户及其角色关联。
+func (r *UserRepository) DeleteWithRelations(ctx context.Context, id int64) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("user_id = ?", id).Delete(&SysUserRoleRow{}).Error; err != nil {
+			return err
+		}
+		return tx.Where("id = ?", id).Delete(&SysUserRow{}).Error
+	})
 }
 
 func (r *UserRepository) UpdateLastLogin(ctx context.Context, id int64, at time.Time) error {
@@ -94,13 +126,16 @@ func (r *UserRepository) ReplaceRoles(ctx context.Context, userID int64, roleIDs
 	if err := r.db.WithContext(ctx).Where("user_id = ?", userID).Delete(&SysUserRoleRow{}).Error; err != nil {
 		return err
 	}
+
 	if len(roleIDs) == 0 {
 		return nil
 	}
+
 	rows := make([]SysUserRoleRow, 0, len(roleIDs))
 	for _, roleID := range roleIDs {
 		rows = append(rows, SysUserRoleRow{UserID: userID, RoleID: roleID})
 	}
+
 	return r.db.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&rows).Error
 }
 

@@ -8,7 +8,7 @@ import (
 	"gin-layout/internal/kernel/reqctx"
 )
 
-// RBAC 按请求路径与 HTTP 方法校验当前用户的任一角色权限。
+// RBAC 按账号、请求路径与 HTTP 方法校验
 func RBAC(policies policy.Manager) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if policies == nil {
@@ -30,17 +30,15 @@ func RBAC(policies policy.Manager) gin.HandlerFunc {
 		}
 		act := c.Request.Method
 
-		for _, role := range user.Roles {
-			allowed, err := policies.Enforce(role, obj, act)
-			if err != nil {
-				_ = c.Error(err)
-				c.Abort()
-				return
-			}
-			if allowed {
-				c.Next()
-				return
-			}
+		allowed, err := policies.Enforce(user.Account, obj, act)
+		if err != nil {
+			_ = c.Error(err)
+			c.Abort()
+			return
+		}
+		if allowed {
+			c.Next()
+			return
 		}
 
 		_ = c.Error(policy.ErrPermissionDenied)

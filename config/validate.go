@@ -41,6 +41,10 @@ func (c *Config) Validate() error {
 		return fmt.Errorf("casbin.modelPath must not be empty")
 	}
 
+	if err := c.APIDoc.Validate(); err != nil {
+		return err
+	}
+
 	if err := c.Log.Validate(); err != nil {
 		return err
 	}

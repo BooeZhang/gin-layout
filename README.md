@@ -7,7 +7,7 @@
 - **垂直切片**：一个模块拥有自己的模型、仓储、服务、DTO、HTTP 适配、路由与权限码。
 - **框架适配在切片内**：`handler.go` / `module.go` 是接触 gin 的文件；`repository.go` 接触 GORM。业务逻辑仍集中在 `service.go`。
 - **模块可协作**：跨模块优先依赖对方导出的 Service/Repository；在消费方定义最小接口并写本地适配器。模块不得 import `bootstrap`，循环依赖由 Go 编译器拒绝。
-- **显式组合**：模块实例由 `module.Build` 根据 `Definition.New` 自动构造；`bootstrap` 只提供共享基础设施与模块清单。
+- **显式组合**：模块实例由 `module.Build` 根据 `Definition.New` 自动构造；`bootstrap` 只提供共享基础设施，模块清单由业务侧 `internal/modules/registry.go` 维护。
 - **显式事务**：Service 用 `db.Transaction` 开事务，事务内通过 `repo.WithTx(tx)` 取仓储。
 - **依赖可验证**：`internal/arch` 用 `go list` 守住依赖方向。
 
@@ -19,8 +19,8 @@ cmd/migrate             # GORM AutoMigrate 入口
 config/                 # 基础设施配置（叶子包）
 internal/kernel/        # 契约：module/auth/policy/page/apperr/reqctx
 internal/platform/      # 契约实现：httpserver(+middleware/response)/db/redis/jwt/auth/casbin/log
-internal/modules/       # 业务垂直切片
-internal/bootstrap/     # 组合根、模块清单、启动 seed
+internal/modules/       # 业务垂直切片 + 模块清单 (registry.go)
+internal/bootstrap/     # 组合根（只装配共享基础设施）
 tools/scaffold/         # new-module 生成器 + _template
 ```
 
@@ -69,7 +69,7 @@ make dev
 
 默认账号：`admin / admin123`。健康检查：`GET /health`。
 
-> `web/` 是独立前端项目，未跟随本次后端接口重构；接入时按新路由调整。
+> `web/` 是独立前端项目，已按当前后端路由接入：`/api/auth/*`、`/api/v1/users/*`、`/api/v1/roles/*`、`/api/v1/menus/*`。开发时把 `web/.env.development` 的 `VITE_AXIOS_BASE_URL` 指向后端 `/api` 即可。
 
 ## 新增业务模块
 
@@ -81,7 +81,7 @@ make new-module name=orders
 
 1. 复制 `tools/scaffold/_template` 到 `internal/modules/orders`；
 2. 替换包名与类型名；
-3. 在 `internal/bootstrap/registry.go` 注册 `orders.Definition`。
+3. 在 `internal/modules/registry.go`（业务侧清单）注册 `orders.Definition`。
 
 框架层无需任何修改。生成后：
 
@@ -99,19 +99,19 @@ var Definition = module.Definition{
 
 func New(deps module.Deps) (module.Module, error) { ... }
 
-func (m *Module) Mount(root *gin.RouterGroup) { ... }
+func (m *Module) RegisterRoutes(root *gin.RouterGroup) { ... }
 ```
 
-- `Models` 由 `cmd/migrate` 统一执行 GORM `AutoMigrate`，普通 CRUD 模块不需要手写迁移。
+- `cmd/migrate` 从模块清单聚合 `Models` 执行 GORM `AutoMigrate`，普通 CRUD 模块不需要手写迁移。
 - 普通模块把 `New` 挂到 `Definition`，`module.Build` 自动构造；跨模块依赖在模块内部用本地端口/适配器解决，不需要修改 `bootstrap`。
-- 可选实现 `module.Initializer` 做启动播种，必须幂等；系统管理员 seed 固定在 `bootstrap`。
+- 可选实现 `module.Initializer` 做启动播种，必须幂等；system 模块的 `Init` 负责管理员、内置菜单与管理员策略的 seed。
 
 ## HTTP 与权限
 
 模块直接使用 `httpserver` 的 `response` 与 `middleware` 子包：
 
 ```go
-func (m *Module) Mount(root *gin.RouterGroup) {
+func (m *Module) RegisterRoutes(root *gin.RouterGroup) {
     api := root.Group("/api/v1/orders")
     api.Use(middleware.Auth(m.tokens), middleware.RBAC(m.policy))
     api.GET("", response.Query(m.handler.List))
@@ -122,17 +122,47 @@ func (m *Module) Mount(root *gin.RouterGroup) {
 Casbin 使用 Gin 的 `FullPath()` + HTTP 方法作为 `obj`/`act`，模型支持 `keyMatch2` 路径参数：
 
 ```text
+g, alice, OPERATOR
 p, ADMIN, *, *
 p, OPERATOR, /api/v1/orders, GET
 p, OPERATOR, /api/v1/orders/:id, PUT
 ```
 
-- 角色编码由登录时写入 JWT，RBAC 中间件按路径与方法执行 `Enforce(role, path, method)`。
-- 管理后台通过角色权限接口维护策略：
-  - `GET /api/v1/roles/:id/permissions`
-  - `PUT /api/v1/roles/:id/permissions`
+- 授权 subject 是账号：RBAC 中间件执行 `Enforce(account, path, method)`，账号通过 Casbin 的 `g` 映射到角色。
+- 登录时仍会把角色编码写入 JWT，用于菜单展示与日志；授权不再依赖 token 里的角色快照。
+- 用户-角色关系在创建/更新用户、角色加人/移人、角色启用/禁用、删除角色时同步到 `g`；移除角色后下一次请求立即生效。启动时 `BackfillUserRoles` 从 `sys_user_roles` 幂等回填 `g`。
+- 管理后台通过菜单资源维护权限：角色的 `permissionIDs` 指向菜单/按钮，保存角色时自动补齐父菜单，并把菜单上的 `method + apiPath` 同步为 Casbin 策略。
+  - `GET /api/v1/roles/:id` 返回角色的 `permissionIDs`
+  - `PUT /api/v1/roles/:id` 用 `permissionIDs` 覆盖角色权限
+  - 菜单的 `method + apiPath` 变更或删除时，关联角色策略会自动重算
 - 管理员角色由 seed 写入 `p, ADMIN, *, *` 通配策略；业务权限不再写进代码。
-- 公开路由（登录、刷新、健康检查）不挂 RBAC；`/users/me` 只挂认证不挂 RBAC。
+- Casbin enforcer 是进程内缓存，多实例部署时角色变更需要额外的 watcher/重载机制。
+- 公开路由（登录、刷新、健康检查）不挂 RBAC；`/users/details`、`/users/menus`、`/auth/password` 只挂认证；本人 `PUT /users/:id` 在 handler 内校验管理权限，无权限时只能改个人资料字段。
+- 内置菜单由 `internal/modules/system/menu_seed.json` 幂等写入，已存在的编码不会覆盖。
+
+## API 文档
+
+文档是手写的 OpenAPI 3 规范，位于 `api/openapi.yaml`，通过 `go:embed` 打进二进制，不依赖 `swag init`：
+
+```text
+api/openapi.yaml   # 手写规范
+api/embed.go       # //go:embed
+```
+
+由 `httpserver.MountOpenAPI` 在组合根挂载：
+
+```toml
+[apidoc]
+enabled = true
+specPath = "/openapi.yaml"
+uiPath = "/docs"
+```
+
+- `GET /docs`：Swagger UI，可直接 Authorize 后调试接口。
+- `GET /openapi.yaml`：原始规范，可导入 Postman、Apifox、Swagger Editor。
+- 本地 `etc/config.toml` 默认开启；`etc/config.docker.toml` 默认关闭，生产按需开启并限制访问。
+- Swagger UI 从 jsDelivr 加载；离线部署需要把 `swagger-ui-dist` 资源改为自托管。
+- 规范修改后需要重新编译，因为 YAML 是 embed 的。
 
 ## 请求日志
 
@@ -199,7 +229,7 @@ make check       # gofmt + vet + tests
 make new-module name=demo
 ```
 
-`internal/arch` 会校验模块边界；`internal/bootstrap/seed_test.go` 覆盖管理员 seed 的幂等性。
+`internal/arch` 会校验模块边界；system 模块的 `Init` 幂等播种管理员与内置菜单。
 
 ## 已内置
 
@@ -208,5 +238,6 @@ make new-module name=demo
 - GORM 多数据库连接
 - GORM AutoMigrate（`cmd/migrate`）
 - 统一响应 `{code,message,data}` 与五位业务错误码
+- 手写 OpenAPI 3 规范 + Swagger UI（`/docs`）
 - 请求 ID、结构化日志、panic 恢复、CORS
 - 模块生成器与架构测试

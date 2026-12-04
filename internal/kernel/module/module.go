@@ -13,7 +13,9 @@ import (
 	"gin-layout/internal/kernel/policy"
 )
 
-// Module 是业务模块的最小接口。模块自身负责注册路由等可选能力
+// Module 是业务模块的最小接口。
+// 需要注册 HTTP 路由的模块实现 platform/httpserver.RouteRegistrar；
+// 需要启动前初始化的模块实现 Initializer。
 type Module interface {
 	Name() string
 }

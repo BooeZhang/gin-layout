@@ -1,0 +1,215 @@
+@adminAccount = admin
+@adminPassword = admin123
+
+# 变量可在 http-client.env.json / http-client.private.env.json 中覆盖。
+# 先执行“登录”，后续受保护接口依赖 accessToken。
+
+### 健康检查
+GET {{host}}/health
+Accept: application/json
+
+### 登录
+# @name login
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "account": "{{adminAccount}}",
+  "password": "{{adminPassword}}"
+}
+
+> {%
+    client.global.set("accessToken", response.body.data.accessToken);
+    client.global.set("refreshToken", response.body.data.refreshToken);
+%}
+
+### 刷新令牌
+# 旧 refreshToken 会被吊销，并换发新的 accessToken / refreshToken
+POST {{host}}/api/auth/refresh-token
+Content-Type: application/json
+
+{
+  "refresh_token": "{{refreshToken}}"
+}
+
+> {%
+    client.global.set("accessToken", response.body.data.accessToken);
+    client.global.set("refreshToken", response.body.data.refreshToken);
+%}
+
+### 当前用户详情
+GET {{host}}/api/v1/users/details
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### 当前用户菜单
+GET {{host}}/api/v1/users/menus
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### 菜单树
+GET {{host}}/api/v1/menus
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### 创建菜单
+# @name createMenu
+POST {{host}}/api/v1/menus
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "parent_id": 1,
+  "name": "示例菜单",
+  "code": "ExampleMenu{{$timestamp}}",
+  "type": "menu",
+  "path": "/sys/example",
+  "component": "/src/views/home/index.vue",
+  "icon": "i-fe:box",
+  "sort": 10,
+  "hidden": false,
+  "cache": true,
+  "enabled": true,
+  "method": "GET",
+  "apiPath": "/api/v1/example",
+  "permCode": "sys:example:list"
+}
+
+> {%
+    client.global.set("menuId", response.body.data.id);
+%}
+
+### 菜单详情
+GET {{host}}/api/v1/menus/{{menuId}}
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### 更新菜单
+PUT {{host}}/api/v1/menus/{{menuId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "parent_id": null,
+  "name": "示例菜单（已更新）",
+  "type": "menu",
+  "path": "/sys/example",
+  "component": "/src/views/home/index.vue",
+  "sort": 11,
+  "enabled": true,
+  "method": "GET",
+  "apiPath": "/api/v1/example",
+  "permCode": "sys:example:list"
+}
+
+### 删除菜单
+DELETE {{host}}/api/v1/menus/{{menuId}}
+Authorization: Bearer {{accessToken}}
+
+### 角色列表
+# 同时把 ADMIN 角色 ID 写入 adminRoleId
+GET {{host}}/api/v1/roles
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+> {%
+    var roles = response.body.data.items || [];
+    for (var i = 0; i < roles.length; i++) {
+        if (roles[i].code === "ADMIN") {
+            client.global.set("adminRoleId", roles[i].id);
+            break;
+        }
+    }
+%}
+
+### 所有启用角色
+GET {{host}}/api/v1/roles/all
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### 创建角色
+# @name createRole
+POST {{host}}/api/v1/roles
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "name": "示例角色",
+  "code": "EXAMPLE{{$timestamp}}",
+  "description": "用于联调",
+  "sort": 10,
+  "enabled": true,
+  "permissionIDs": []
+}
+
+> {%
+    client.global.set("roleId", response.body.data.id);
+%}
+
+### 角色详情（含 permissionIDs）
+GET {{host}}/api/v1/roles/{{roleId}}
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### 更新角色权限
+PUT {{host}}/api/v1/roles/{{roleId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "name": "示例角色",
+  "enabled": true,
+  "permissionIDs": []
+}
+
+### 删除角色
+DELETE {{host}}/api/v1/roles/{{roleId}}
+Authorization: Bearer {{accessToken}}
+
+### 用户列表
+GET {{host}}/api/v1/users?page=1&pageSize=20&account=admin&enabled=true
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### 创建用户
+# account 需唯一；重复执行会返回 409
+POST {{host}}/api/v1/users
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "account": "demo{{$timestamp}}",
+  "password": "demo123456",
+  "nick_name": "演示用户",
+  "email": "demo@example.com",
+  "roleIds": [{{adminRoleId}}]
+}
+
+### 更新用户（本人可改资料；管理他人需要 sys:user:update）
+PUT {{host}}/api/v1/users/1
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "nick_name": "超级管理员",
+  "avatar": ""
+}
+
+### 修改密码
+# 注意：执行后 admin 密码会被修改，请同步更新 @adminPassword 或 http-client.private.env.json
+POST {{host}}/api/auth/password
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "oldPassword": "{{adminPassword}}",
+  "newPassword": "admin123456"
+}
+
+### 登出
+# 必须发送 {}：后端统一用 JSON 绑定，空 body 会被判定为格式错误
+POST {{host}}/api/auth/logout
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{}

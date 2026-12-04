@@ -11,6 +11,9 @@ type SysUserRow struct {
 	Account     string     `gorm:"uniqueIndex;size:50;not null"`
 	Password    string     `gorm:"column:password;size:255;not null"`
 	NickName    string     `gorm:"size:100"`
+	Email       string     `gorm:"size:100;index"`
+	Phone       string     `gorm:"size:20;index"`
+	Avatar      string     `gorm:"size:500"`
 	Enabled     bool       `gorm:"default:true"`
 	LastLoginAt *time.Time `gorm:"column:last_login_at"`
 	CreatedAt   time.Time  `gorm:"autoCreateTime"`
@@ -27,6 +30,7 @@ func (u *SysUserRow) SetPassword(raw string) error {
 	}
 
 	u.Password = string(hash)
+
 	return nil
 }
 

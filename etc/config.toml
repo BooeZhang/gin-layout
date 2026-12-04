@@ -1,6 +1,6 @@
 [server]
 host = "0.0.0.0"
-port = 8085
+port = 8081
 mode = "release"
 
 [database]
@@ -24,6 +24,11 @@ refreshExpired = 43200
 [casbin]
 modelPath = "etc/casbin_model.conf"
 
+[apidoc]
+enabled = true
+specPath = "/openapi.yaml"
+uiPath = "/docs"
+
 [log]
 level = "debug"
 format = "console"
@@ -33,7 +38,7 @@ enabled = true
 bodyMode = "always"
 maxBodyBytes = 32768
 maxHeaderBytes = 8192
-# excludePaths = ["/health"]
+# excludePaths = ["/health", "/docs", "/openapi.yaml"]
 
 [initializer]
 adminAccount = "admin"

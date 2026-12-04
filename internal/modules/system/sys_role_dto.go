@@ -1,0 +1,55 @@
+package system
+
+import (
+	"time"
+
+	"gin-layout/internal/kernel/page"
+)
+
+type ListRoleReq struct {
+	page.Request
+	Name    *string `json:"name" form:"name"`
+	Code    *string `json:"code" form:"code"`
+	Enabled *bool   `json:"enabled" form:"enabled"`
+}
+
+type CreateRoleReq struct {
+	Name          string  `json:"name" binding:"required"`
+	Code          string  `json:"code" binding:"required"`
+	Description   string  `json:"description"`
+	Sort          int     `json:"sort"`
+	Enabled       bool    `json:"enabled"`
+	PermissionIDs []int64 `json:"permissionIDs"`
+}
+
+type CreateRoleRes struct {
+	ID int64 `json:"id"`
+}
+
+type UpdateRoleReq struct {
+	RoleID        int64    `json:"-"`
+	Name          *string  `json:"name"`
+	Description   *string  `json:"description"`
+	Sort          *int     `json:"sort"`
+	Enabled       *bool    `json:"enabled"`
+	PermissionIDs *[]int64 `json:"permissionIDs"`
+}
+
+type UpdateRoleRes struct{}
+
+type RoleItem struct {
+	ID            int64     `json:"id"`
+	Name          string    `json:"name"`
+	Code          string    `json:"code"`
+	Description   string    `json:"description,omitempty"`
+	Sort          int       `json:"sort,omitempty"`
+	CreatedAt     time.Time `json:"createdAt"`
+	Enabled       bool      `json:"enabled"`
+	PermissionIDs []int64   `json:"permissionIDs,omitempty"`
+}
+
+type AssignRoleUsersReq struct {
+	UserIDs []int64 `json:"userIds" binding:"required"`
+}
+
+type AssignRoleUsersRes struct{}

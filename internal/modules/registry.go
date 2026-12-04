@@ -1,4 +1,5 @@
-package bootstrap
+// Package modules 汇总业务模块清单
+package modules
 
 import (
 	"gin-layout/internal/kernel/module"
@@ -11,9 +12,4 @@ import (
 var Definitions = []module.Definition{
 	health.Definition,
 	system.Definition,
-	// scaffold:insert
-}
-
-func Models() []any {
-	return module.Models(Definitions...)
 }

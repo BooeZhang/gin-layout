@@ -13,7 +13,7 @@ import (
 
 type claims struct {
 	UserID int64
-	Roles  []string `json:"roles"`
+	Roles  []string
 	Type   string
 	jwtlib.RegisteredClaims
 }
@@ -37,10 +37,12 @@ func (i *Issuer) Issue(userID int64, subject string, roles []string) (auth.Pair,
 	if err != nil {
 		return auth.Pair{}, err
 	}
+
 	refresh, err := i.sign(userID, subject, roles, auth.TypeRefresh, i.refreshExpired)
 	if err != nil {
 		return auth.Pair{}, err
 	}
+	
 	return auth.Pair{AccessToken: access, RefreshToken: refresh}, nil
 }
 
@@ -82,6 +84,7 @@ func (i *Issuer) sign(userID int64, subject string, roles []string, tokenType st
 			ExpiresAt: jwtlib.NewNumericDate(now.Add(ttl)),
 		},
 	})
+
 	return token.SignedString(i.secret)
 }
 

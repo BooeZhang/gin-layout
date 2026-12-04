@@ -30,6 +30,12 @@ refreshExpired = 43200
 [casbin]
 modelPath = "etc/casbin_model.conf"
 
+# 生产默认关闭；需要时设为 true 并确保 /docs 不被公开暴露。
+[apidoc]
+enabled = false
+specPath = "/openapi.yaml"
+uiPath = "/docs"
+
 [log]
 level = "info"
 format = "json"
@@ -39,7 +45,7 @@ enabled = true
 bodyMode = "always"
 maxBodyBytes = 32768
 maxHeaderBytes = 8192
-# excludePaths = ["/health"]
+# excludePaths = ["/health", "/docs", "/openapi.yaml"]
 
 [initializer]
 adminAccount = "admin"
