@@ -12,4 +12,5 @@ import (
 var Definitions = []module.Definition{
 	health.Definition,
 	system.Definition,
+	// scaffold:insert
 }
